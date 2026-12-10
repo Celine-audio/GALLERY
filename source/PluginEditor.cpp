@@ -678,7 +678,7 @@ void PluginEditor::showSettingsMenu()
     juce::PopupMenu menu;
 
     juce::PopupMenu::Item theme ("Theme" + ellipsis);
-    theme.setAction ([this] { showThemeWindow (this); });
+    theme.setAction ([this] { Celine::Vitalo::showThemeWindow (this); });
     menu.addItem (theme);
 
     // Whether to check for updates at launch.
@@ -695,7 +695,7 @@ void PluginEditor::showSettingsMenu()
     menu.addItem (updates);
 
     juce::PopupMenu::Item about ("About " + juce::String (JucePlugin_Name) + ellipsis);
-    about.setAction ([this] { showAboutWindow (this); });
+    about.setAction ([this] { Celine::Vitalo::showAboutWindow (this); });
     menu.addItem (about);
 
     // A menu has no parent to inherit a look and feel from.

@@ -2,9 +2,9 @@
 
 #include "CutRangeSlider.h"
 #include "../dsp/ImpulseResponse.h"
-#include <CelineUI/IconButton.h>
+#include <CelineUI/Vitalo/IconButton.h>
 #include "LetterToggleButton.h"
-#include <CelineUI/ParameterControl.h>
+#include <CelineUI/Vitalo/ParameterControl.h>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -108,7 +108,7 @@ namespace Celine
             have decided against is something you want gone in one movement -- and
             because with four slots, "load something else over it" is not the same
             intention as "have three". */
-        IconButton clearButton { "Empty this slot", "xmark-solid-full.svg" };
+        Celine::Vitalo::IconButton clearButton { "Empty this slot", "xmark-solid-full.svg" };
 
         juce::Label fileName;
 
@@ -117,7 +117,7 @@ namespace Celine
         file has been chosen. */
     juce::Label channels;
 
-        KnobControl alignKnob, panKnob;
+        Celine::Vitalo::KnobControl alignKnob, panKnob;
 
         CutRangeSlider cutRange;
 

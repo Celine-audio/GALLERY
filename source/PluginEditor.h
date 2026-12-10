@@ -1,12 +1,12 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include <CelineUI/AboutPanel.h>
-#include <CelineUI/ThemePanel.h>
+#include <CelineUI/Vitalo/AboutPanel.h>
+#include <CelineUI/Vitalo/ThemePanel.h>
 #include "ui/AnalyserFeed.h"
 #include "ui/AnalyserGraph.h"
 #include "ui/BlendPad.h"
-#include <CelineUI/IconButton.h>
+#include <CelineUI/Vitalo/IconButton.h>
 #include "ui/IrStripControl.h"
 #include "ui/LibraryPanel.h"
 #include "ui/RoutingSelector.h"
@@ -98,8 +98,8 @@ private:
     // this: JUCE needs a window to draw them in, and there is no default.
     juce::TooltipWindow tooltips { this, 600 };
 
-    Celine::IconButton bypassButton { "Bypass", "power-off-solid-full.svg" };
-    Celine::IconButton settingsButton { "Settings", "gear-solid-full.svg" };
+    Celine::Vitalo::IconButton bypassButton { "Bypass", "power-off-solid-full.svg" };
+    Celine::Vitalo::IconButton settingsButton { "Settings", "gear-solid-full.svg" };
 
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAttachment;
 
@@ -126,7 +126,7 @@ private:
     // Down the right-hand edge, where AURA puts its own. The two plugins are used one
     // after the other on the same signal, and a trim that is in a different place in
     // each is a trim somebody has to go looking for.
-    FaderControl outputFader;
+    Celine::Vitalo::FaderControl outputFader;
 
     std::array<std::unique_ptr<Celine::IrStripControl>, (size_t) ParamID::numSlots> strips;
 

@@ -403,7 +403,7 @@ TEST_CASE ("A knob keeps the colour it was given through a theme change", "[ui]"
     const struct Restore { ~Restore() { Theme::palette().reset(); } } restore;
 
     PluginProcessor plugin;
-    KnobControl knob { plugin.getAPVTS(), ParamID::align[1], "Align" };
+    Celine::Vitalo::KnobControl knob { plugin.getAPVTS(), ParamID::align[1], "Align" };
 
     knob.setFillRole (Theme::irSlotRole (1));
 
@@ -430,10 +430,10 @@ TEST_CASE ("The bypass button follows a bypass pressed in the host", "[ui]")
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
 
-    Celine::IconButton* bypass = nullptr;
+    Celine::Vitalo::IconButton* bypass = nullptr;
 
     for (auto* child : editor->getChildren())
-        if (auto* button = dynamic_cast<Celine::IconButton*> (child); button != nullptr && button->getName() == "Bypass")
+        if (auto* button = dynamic_cast<Celine::Vitalo::IconButton*> (child); button != nullptr && button->getName() == "Bypass")
             bypass = button;
 
     REQUIRE (bypass != nullptr);

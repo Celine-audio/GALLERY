@@ -3,7 +3,7 @@
 #include <Parameters.h>
 #include <PluginEditor.h>
 #include <PluginProcessor.h>
-#include <CelineUI/AboutPanel.h>
+#include <CelineUI/Vitalo/AboutPanel.h>
 #include <ui/PluginLookAndFeel.h>
 #include <CelineUI/Theme.h>
 
@@ -258,7 +258,7 @@ TEST_CASE ("The About window builds and names the product", "[ui]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
 
-    AboutPanel panel;
+    Celine::Vitalo::AboutPanel panel;
     panel.setSize (760, 640);
 
     // The notice is the one thing a host user can reach, and the AGPL leans on it,
@@ -283,7 +283,7 @@ TEST_CASE ("The About window draws its format marks at its own size", "[ui]")
     // the panel at exactly the size it gives itself.
     juce::ScopedJuceInitialiser_GUI gui;
 
-    AboutPanel panel;
+    Celine::Vitalo::AboutPanel panel;
     REQUIRE (panel.getWidth() > 0);
 
     const auto image = panel.createComponentSnapshot (panel.getLocalBounds(), true, 1.0f);
