@@ -4,6 +4,7 @@
 #include <CelineUI/Fonts.h>
 #include "PluginLookAndFeel.h"
 #include <CelineUI/Theme.h>
+#include <CelineUI/Vitalo/Windows.h>
 
 using namespace Celine;
 
@@ -380,23 +381,14 @@ void IrStripControl::load (const juce::File& file)
         return;
     }
 
-    const auto options =
-        juce::MessageBoxOptions()
-            .withIconType (juce::MessageBoxIconType::QuestionIcon)
-            .withTitle ("Impulse response is stereo")
-            .withMessage (file.getFileName()
-                          + " is stereo."
-                            "\n\nWhich channel should this slot use?")
-            .withButton ("Left")
-            .withButton ("Right")
-            .withButton ("Both")
-            .withAssociatedComponent (this);
-
-    juce::NativeMessageBox::showAsync (
-        options,
+    Celine::Vitalo::showPrompt (
+        this, juce::String (JucePlugin_Name) + " import", "Impulse response is stereo",
+        file.getFileName() + " is stereo.\n\nWhich channel should this slot use?",
+        { "Left", "Right", "Both" },
         [safe = juce::Component::SafePointer<IrStripControl> (this), file] (int chosen)
         {
-            if (safe == nullptr)
+            // Closed without an answer: nothing is loaded.
+            if (safe == nullptr || chosen < 0)
                 return;
 
             safe->loadSide (file, chosen == 0   ? ImpulseResponse::Side::left
@@ -414,9 +406,8 @@ void IrStripControl::loadSide (const juce::File& file, ImpulseResponse::Side sid
         // The loader's own words. It knows whether the file was too long, in a format
         // this build cannot read, or simply not there, and those want different things
         // done about them.
-        juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                     "Could not load that response",
-                                                     result.getErrorMessage(), this);
+        Celine::Vitalo::showPrompt (this, juce::String (JucePlugin_Name) + " import", "Could not load that response",
+                                    result.getErrorMessage(), { "OK" });
     }
 
     refresh();

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include <CelineUI/Vitalo/AboutPanel.h>
-#include <CelineUI/Vitalo/ThemePanel.h>
+#include <CelineUI/UpdatePrompts.h>
+#include <CelineUI/Vitalo/Windows.h>
 #include "ui/AnalyserFeed.h"
 #include "ui/AnalyserGraph.h"
 #include "ui/BlendPad.h"
@@ -62,26 +62,8 @@ private:
 
     void showSettingsMenu();
 
-    //==============================================================================
-    // Update checks (see UpdateCheck.h).
-
-    /** Asks once per machine whether to check for updates. Closing the question means no. */
-    void offerUpdateChecksOnFirstRun();
-
-    /** Starts this launch's check if enabled. */
-    void startUpdateCheckIfEnabled();
-
-    /** "A new update is available": Download, Remind me later, or turn checks off. */
-    void announceUpdate (const juce::String& version);
-
-    /** Shows a themed question in its own window. One at a time. */
-    juce::DialogWindow* launchPrompt (const juce::String& title, std::unique_ptr<juce::Component> content);
-
-    /** Whether this window has asked the update question yet. */
-    bool updateQuestionChecked = false;
-
-    /** The prompt this window has up, if any. Null once answered. */
-    juce::Component::SafePointer<juce::DialogWindow> openPrompt;
+    /** The update check's questions (CelineUI/UpdatePrompts.h), in VITALO's prompt window. */
+    Celine::UpdatePrompts updates { *this, Celine::Vitalo::skin };
 
     /** The handful of colours this window takes once rather than reading as it draws. */
     void applyColours();
