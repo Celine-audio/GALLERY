@@ -209,9 +209,9 @@ if (NOT EXISTS "${CELINE_UI_DIR}/CelineUI.cmake")
 endif ()
 
 include("${CELINE_UI_DIR}/CelineUI.cmake")
-# VITALO, the look this plugin is drawn in: its About window, theme editor, icon buttons and
-# controls, from CelineUI/Vitalo.
-target_link_libraries(SharedCode INTERFACE CelineUI CelineUIVitalo)
+# LEAN, the look this plugin shares with AURA and PHONICS: its typography, controls,
+# windows and update prompts, from CelineUI/Lean.
+target_link_libraries(SharedCode INTERFACE CelineUI CelineUILean)
 
 # Embeds assets/ as BinaryData. The only things in there are the format marks the
 # About window shows; the interface itself is drawn in code and uses the system font.
@@ -284,7 +284,7 @@ include(Tests)
 
 # The kit's own tests run in this suite, against this plugin's editor. They include
 # helpers/test_helpers.h from here, so tests/ joins their path.
-target_sources(Tests PRIVATE ${CELINE_UI_TESTS} ${CELINE_UI_VITALO_TESTS})
+target_sources(Tests PRIVATE ${CELINE_UI_TESTS} ${CELINE_UI_LEAN_TESTS})
 target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 # A separate target for Benchmarks (keeps the Tests target fast)

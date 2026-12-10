@@ -1,16 +1,16 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include <CelineUI/UpdatePrompts.h>
-#include <CelineUI/Vitalo/Windows.h>
 #include "ui/AnalyserFeed.h"
 #include "ui/AnalyserGraph.h"
 #include "ui/BlendPad.h"
-#include <CelineUI/Vitalo/IconButton.h>
+#include "ui/CabinetDropZone.h"
 #include "ui/IrStripControl.h"
+#include "ui/Lean.h"
 #include "ui/LibraryPanel.h"
-#include "ui/RoutingSelector.h"
 #include "ui/PluginLookAndFeel.h"
+#include "ui/RoutingSelector.h"
+
 #include <CelineUI/Theme.h>
 
 #include <array>
@@ -18,8 +18,9 @@
 #include <vector>
 
 /**
-    The window: the house toolbar across the top, the library panel and the graph
-    below it, and the four cabinet strips across the bottom.
+    The window: LEAN's masthead across the top, and the page under it -- the library and the
+    blend down the left, the graph on the right with the four cabinets listed under it, a
+    row each.
 
     Layout and wiring, and little else. What the graph draws is gathered by
     `AnalyserFeed`, which is the larger half of the job and none of it this window's:
@@ -45,6 +46,10 @@ private:
     void buildContent();
     void layOutContent (juce::Rectangle<int> area);
 
+    /** The cabinet table's headings, over the rows: painted here because they belong to
+        the four rows together, not to any one of them. */
+    void paintTableHeadings (juce::Graphics&);
+
     void timerCallback() override;
 
     void refreshBlendPad();
@@ -62,16 +67,16 @@ private:
 
     void showSettingsMenu();
 
-    /** The update check's questions (CelineUI/UpdatePrompts.h), in VITALO's prompt window. */
-    Celine::UpdatePrompts updates { *this, Celine::Vitalo::skin };
+    /** The update check's questions (CelineUI/UpdatePrompts.h), in LEAN's prompt window. */
+    Celine::UpdatePrompts updates { *this, Ui::skin };
 
-    /** The handful of colours this window takes once rather than reading as it draws. */
+    /** The artwork this window tints once rather than at every paint. Called from the
+        constructor and again on every theme change. */
     void applyColours();
 
     /** The theme moved. Re-reads the look and feel's colours, tells every child, and
         repaints -- which is the whole of what a theme change is from here. */
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
-    void refreshBypassLook();
 
     PluginProcessor& processorRef;
     PluginLookAndFeel lookAndFeel;
@@ -80,14 +85,41 @@ private:
     // this: JUCE needs a window to draw them in, and there is no default.
     juce::TooltipWindow tooltips { this, 600 };
 
-    Celine::Vitalo::IconButton bypassButton { "Bypass", "power-off-solid-full.svg" };
-    Celine::Vitalo::IconButton settingsButton { "Settings", "gear-solid-full.svg" };
-
+    // The toolbar, AURA's and PHONICS's: EXPORT IR in words, the output trim, and two
+    // square icon buttons -- bypass, which fills with the danger red while bypassed, and
+    // settings. The same controls in the same places in all three, because they are used
+    // one after the other on the same signal.
+    juce::TextButton exportButton { "EXPORT IR" };
+    Ui::OutputFader outputFader { processorRef.getAPVTS(), ParamID::outputGain };
+    Ui::PaintedButton bypassButton { "Bypass" }, settingsButton { "Settings" };
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAttachment;
+    std::unique_ptr<juce::Drawable> logo, powerIcon, gearIcon;
 
-    std::unique_ptr<juce::Drawable> logo, wordmark;
-    juce::Rectangle<int> logoBounds, wordmarkBounds, toolbarBand;
-    juce::Label wordmarkText;
+    // Laid out in resized() and painted in paint(): the page, and the rule between its
+    // two halves.
+    juce::Rectangle<int> page, divider;
+
+    // The cabinet table's two heading rows, over the four strips: the groups of columns,
+    // each over a rule, then each column's name.
+    juce::Rectangle<int> tableGroups, tableHints;
+
+    // Where the rows go, under the headings. Occupied slots take a row each at the top, in
+    // slot order; the empty ones are one outline under them -- see layOutRows.
+    juce::Rectangle<int> tableRows;
+
+    /** Which slots held something at the last layout, a bit each, so the rows are only laid
+        out again when a slot has filled or emptied. */
+    int shownOccupancy = -1;
+
+    /** Which slots hold something now, a bit each. */
+    int occupancy() const;
+
+    void layOutRows();
+
+    /** The first slot with nothing in it: where a file dropped on the outline goes. */
+    Celine::IrStripControl* firstEmptyStrip() const;
+
+    Celine::CabinetDropZone dropZone;
 
     //==============================================================================
     Celine::AnalyserGraph analyser;
@@ -99,16 +131,11 @@ private:
     // per strip -- see BlendPad for why they were one control all along.
     Celine::BlendPad blendPad;
 
-    // The pad's header: how the cabinets are wired, above how much of each wiring is
+    // The pad's heading: how the cabinets are wired, above how much of each wiring is
     // heard. The same choice is drawn again between the strips -- see
     // paintOverChildren -- because the strips are where somebody is looking when they
     // wonder why muting one cabinet did not silence it.
     Celine::RoutingSelector routingSelector { *processorRef.getAPVTS().getParameter (ParamID::routing) };
-
-    // Down the right-hand edge, where AURA puts its own. The two plugins are used one
-    // after the other on the same signal, and a trim that is in a different place in
-    // each is a trim somebody has to go looking for.
-    Celine::Vitalo::FaderControl outputFader;
 
     std::array<std::unique_ptr<Celine::IrStripControl>, (size_t) ParamID::numSlots> strips;
 

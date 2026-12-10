@@ -3,34 +3,47 @@
 #include "ProductInfo.h"
 #include "Settings.h"
 #include <CelineUI/EmbeddedAssets.h>
-#include <CelineUI/Fonts.h>
-#include "ui/PlotGeometry.h"
 
 using namespace Celine;
 
 namespace
 {
-    // The mockup's proportions: 2250 by 1000, and locked so the window can only be
-    // scaled rather than reproportioned. Four strips of four knobs and a graph do not
-    // survive being made narrow -- there is nothing here that can give.
-    constexpr float aspectRatio = 2.25f;
+    // Locked so the window can only be scaled rather than reproportioned. 1400 across is
+    // what gives a cabinet row room for a capture's whole file name; the rows are what
+    // decide the width now, and the graph takes the height they leave.
+    constexpr float aspectRatio = 2.1f;
 
-    constexpr int defaultWidth = 1500;
+    constexpr int defaultWidth = 1400;
     constexpr int defaultHeight = (int) (defaultWidth / aspectRatio);
 
-    // Below this a strip has not the height for four knobs, their names and their
-    // readouts, and the knobs are what gives. Found by rendering the window at the
-    // limit and looking at it, which is the only way this number is ever right: at
-    // 1100 the labels were all there and the knobs under them were fifteen pixels of
-    // nothing, and no test that did not look at the picture would have said so.
-    constexpr int minimumWidth = 1280;
+    // Below this a row's file name has under two hundred pixels, which is a short name
+    // cut in half. Found by rendering the window at the limit and looking at it.
+    constexpr int minimumWidth = 1240;
 
-    // The kit's toolbar band, the same one AURA and SPACE wear. The mockup drew it
-    // taller -- 84 of its 1000 -- but a house whose plugins have different-height
-    // toolbars is a house with no toolbar, and this one is shared for the same reason
-    // the About window is.
-    constexpr int headerHeight = Theme::toolbarHeight;
-    constexpr int gap = 10;
+    /** The left column, the library over the blend: a fixed width, as PHONICS's inspector
+        is, so the pad stays the size it was designed at and the graph takes the rest. */
+    constexpr int leftWidth = 260;
+
+    /** The cabinet table's two heading rows: the groups over a rule, then the columns. */
+    constexpr int groupHeight = 20;
+    constexpr int hintHeight = 20;
+
+    // The kit's toolbar band, the same one AURA and PHONICS wear.
+    constexpr int toolbarHeight = Theme::toolbarHeight;
+
+    /** PHONICS's page: 10 px in from the window's edges under the toolbar, its contents
+        Ui::Space::outer in from its own. */
+    constexpr int pageInset = 10;
+
+    /** Between the page's two halves: a rule, with the page's outer margin either side of
+        it, as PHONICS divides its own. */
+    constexpr int halfGap = Ui::Space::outer;
+
+    /** Between the four strips, and between the left column's two sections. */
+    constexpr int gap = Ui::Space::gutter;
+
+    /** The routing's heading band: a row of fields and a cell above its rule. */
+    constexpr int routingHeight = Ui::Space::row + Ui::Space::cell * 2;
 
     /** How often the window redraws. Sixty so that the strips and the blend pad follow
         the pointer rather than stepping after it. */
@@ -45,35 +58,18 @@ namespace
         now; what wanted the extra frames is everything else in here. */
     constexpr int analyserEveryNthTick = 2;
 
-    /** The output fader's column, AURA's width exactly. */
-    constexpr int faderWidth = 64;
-
-    /** How much of what is left below the toolbar the strips take. The mockup gives
-        them 314 of the 862 beneath its header. */
-    constexpr float stripProportion = 314.0f / 862.0f;
-
-    // The library's width is not a proportion of its own. It is one strip wide, taken
-    // from the strip row so the two cannot disagree -- which is the mockup's intent
-    // (540 of 2250, a quarter) stated in the way that keeps it true at every size.
-
     const juce::String ellipsis = juce::String::fromUTF8 ("\xe2\x80\xa6");
-
 }
 
 //==============================================================================
 PluginEditor::PluginEditor (PluginProcessor& p)
     : AudioProcessorEditor (&p),
-      processorRef (p),
-      outputFader (p.getAPVTS(), ParamID::outputGain, "Output")
+      processorRef (p)
 {
     setLookAndFeel (&lookAndFeel);
 
-    // A tooltip paints a rounded panel, so it must not be opaque -- an opaque component
-    // has to fill every pixel it owns, and the four corners outside the rounding are
-    // exactly the ones it does not paint; left opaque they came out as square spikes of
-    // whatever was in the buffer. TooltipWindow sets the flag in its constructor and
-    // offers no way to ask otherwise. Safe because this one is parented to the editor
-    // rather than put on the desktop, so what shows through the corners is this window.
+    // A tooltip is drawn by the look and feel into a window parented to the editor; left
+    // opaque, anything it does not paint comes out as whatever was in the buffer.
     tooltips.setOpaque (false);
 
     // Read before anything below can lay the window out. Everything that does writes
@@ -93,9 +89,8 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     setResizeLimits (minimumWidth, (int) (minimumWidth / aspectRatio),
                      minimumWidth * 3, (int) (minimumWidth * 3 / aspectRatio));
 
-    if (auto* constrainer = getConstrainer())
-        constrainer->setFixedAspectRatio ((double) aspectRatio);
-
+    if (auto* limits = getConstrainer())
+        limits->setFixedAspectRatio ((double) aspectRatio);
 
     processorRef.setUiActive (true);
 
@@ -108,40 +103,53 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     // disk is not touched again unless somebody asks it to be.
     Theme::palette().refreshFromDisk();
 
-    // Fast enough that dragging a knob moves the curve with the pointer, slow enough to
+    // Fast enough that dragging a control moves the curve with the pointer, slow enough to
     // cost nothing when nothing is moving -- see signature(), which is what most of
     // these ticks do and then stop.
     startTimerHz (refreshHz);
 
-    // Last, and it matters. setSize fires resized(), which measures the logo and the
-    // wordmark to lay the header out -- and those are loaded in applyColours above. Done
-    // the other way round the first layout saw no artwork, placed nothing, and the
-    // header stayed empty until something else resized the window.
+    // Last: setSize fires resized(), which lays out children that must exist by then.
     setSize (storedWidth, storedHeight);
 }
 
 void PluginEditor::buildToolbar()
 {
-    // Tinted rather than used as drawn: the artwork carries whatever colours it was
-    // saved with, and the palette is the one that has to win.
-    wordmarkText.setText (juce::String (JucePlugin_Name).toLowerCase(), juce::dontSendNotification);
-    wordmarkText.setFont (Fonts::logo (24.0f));
-    wordmarkText.setJustificationType (juce::Justification::centredLeft);
-    wordmarkText.setInterceptsMouseClicks (false, false);
-    addChildComponent (wordmarkText);
+    // Settings and bypass as two square icon buttons, PHONICS's and AURA's.
+    const auto iconButton = [this] (Ui::PaintedButton& button, std::unique_ptr<juce::Drawable>& icon, bool isBypass)
+    {
+        button.painter = [&icon, isBypass, &button] (juce::Graphics& g, juce::Rectangle<float> area, bool hovered, bool down)
+        {
+            // Running is the ordinary state, so the button looks like its neighbours;
+            // bypassed is the state worth noticing, so that is the one that goes red.
+            const auto on = isBypass && button.getToggleState();
+            g.setColour (Theme::underPointer (on ? Theme::danger() : Theme::phTile(), hovered, down));
+            g.fillRect (area);
+
+            if (icon != nullptr)
+                icon->drawWithin (g, area.withSizeKeepingCentre (17.0f, 17.0f), juce::RectanglePlacement::centred, 1.0f);
+        };
+
+        button.setTooltip (button.getName());
+        addAndMakeVisible (button);
+    };
 
     bypassButton.setClickingTogglesState (true);
-    bypassButton.setActiveColour (Theme::danger());
-    bypassButton.onClick = [this] { refreshBypassLook(); };
-    addAndMakeVisible (bypassButton);
+    iconButton (bypassButton, powerIcon, true);
+    iconButton (settingsButton, gearIcon, false);
+    settingsButton.onClick = [this] { showSettingsMenu(); };
 
+    // Read back out of the parameter rather than out of the button, so the red fill follows
+    // automation and the host's own bypass as well as clicks.
     bypassAttachment = std::make_unique<juce::ButtonParameterAttachment> (
         *processorRef.getAPVTS().getParameter (ParamID::bypass), bypassButton);
 
-    refreshBypassLook();
+    // Exporting the blend: the toolbar's, as AURA's and PHONICS's EXPORT IR are.
+    exportButton.setWantsKeyboardFocus (false);
+    exportButton.setMouseClickGrabsKeyboardFocus (false);
+    exportButton.onClick = [this] { exportBlend(); };
+    addAndMakeVisible (exportButton);
 
-    settingsButton.onClick = [this] { showSettingsMenu(); };
-    addAndMakeVisible (settingsButton);
+    addAndMakeVisible (outputFader);
 
     applyColours();
 }
@@ -187,13 +195,10 @@ void PluginEditor::buildContent()
                                                    chosen.getFullPathName(), nullptr);
     };
 
-    library.onExport = [this] { exportBlend(); };
     addAndMakeVisible (library);
-    addAndMakeVisible (outputFader);
 
     blendPad.onDragged = [this] (float x, float y) { setBlend (x, y); };
     blendPad.onGesture = [this] (bool starting) { beginBlendGesture (starting); };
-    blendPad.setAttachedBelowHeader (true);
     addAndMakeVisible (blendPad);
 
     routingSelector.onChanged = [this] (Parameters::Routing routing)
@@ -206,6 +211,21 @@ void PluginEditor::buildContent()
 
     blendPad.setRouting (routingSelector.getRouting());
     addAndMakeVisible (routingSelector);
+
+    // A file dropped on the outline, or a click on it, goes to the first empty slot.
+    dropZone.onFileDropped = [this] (const juce::File& file)
+    {
+        if (auto* strip = firstEmptyStrip())
+            strip->load (file);
+    };
+
+    dropZone.onClicked = [this]
+    {
+        if (auto* strip = firstEmptyStrip())
+            strip->chooseFile();
+    };
+
+    addChildComponent (dropZone);
 
     analyser.onViewChanged = [this] { feed.refresh(); };
     analyser.onZoomChanged = [this] { feed.refresh(); };
@@ -232,7 +252,7 @@ void PluginEditor::buildContent()
 
     feed.prepare (processorRef.getSampleRate());
 
-    // The processor follows the button rather than the other way round: a previous
+    // The processor follows the switch rather than the other way round: a previous
     // editor may have left the measurement running or switched off, and either way what
     // the audio thread is measuring has to be what this window is about to draw.
     processorRef.setOutputAnalysisEnabled (analyser.isShowingOutput());
@@ -242,53 +262,92 @@ void PluginEditor::buildContent()
 
 void PluginEditor::layOutContent (juce::Rectangle<int> area)
 {
-    // The left-hand column, one strip wide. Derived from the strip rather than from its
-    // own proportion of the window, which was two numbers for one column drifting apart
-    // at every size.
-    const auto column = (area.getWidth() - gap * (ParamID::numSlots - 1)) / ParamID::numSlots;
+    const auto column = leftWidth;
 
     auto left = area.removeFromLeft (column);
-    area.removeFromLeft (gap);
+    area.removeFromLeft (halfGap);
+    divider = area.removeFromLeft (1);
+    area.removeFromLeft (halfGap);
 
     // The pad is square, and that is not decoration: the two axes are the same kind of
     // quantity, so a dot two thirds of the way across has to mean what a dot two thirds
-    // of the way up does. Stretched into a rectangle it would read as one axis being
-    // finer than the other, which is exactly the thing it is not.
+    // of the way up does.
     //
     // Taken from the bottom, so the pad's own size decides the split and the library
-    // gets what is left. The library is a list and can be any height; the pad cannot.
-    //
-    // The routing hangs above it as its header, the two one panel: how the cabinets are
-    // wired, then how much of each wiring is heard.
+    // gets what is left. The routing hangs above it as its heading, the two one section:
+    // how the cabinets are wired, then how much of each wiring is heard.
     blendPad.setBounds (left.removeFromBottom (juce::jmin (column, left.getHeight())));
-    routingSelector.setBounds (left.removeFromBottom (Theme::tabBarHeight));
-    left.removeFromBottom (gap);
+    routingSelector.setBounds (left.removeFromBottom (routingHeight));
+    left.removeFromBottom (gap * 2);
     library.setBounds (left);
 
-    // On the far right, so the row reads as what goes in, what it becomes and what
-    // comes out. Full height: the travel is worth more than lining up with the tabs.
-    outputFader.setBounds (area.removeFromRight (faderWidth));
-    area.removeFromRight (gap - 4);
-
-    // What is left is the graph with the four strips beneath it, and the strips are
-    // exactly as wide as the graph -- a cabinet's controls sit under the curve they
-    // draw, which is what makes reading across from one to the other possible.
-    auto strip = area.removeFromBottom ((int) ((float) area.getHeight() * stripProportion));
+    // What is left is the graph with the cabinet table beneath it: a row per cabinet, the
+    // way PHONICS lists its microphones, so a setting is read down its column across all
+    // four and the window needs no more than one row's width.
+    auto table = area.removeFromBottom (groupHeight + Ui::Space::cell + hintHeight
+                                        + ParamID::numSlots * (IrStripControl::preferredHeight() + Ui::Space::cell));
+    // One gutter, not two: the graph already ends in its own band of frequency labels,
+    // and a second gutter under that left a gap the rows use better.
     area.removeFromBottom (gap);
 
     analyser.setBounds (area);
 
-    const auto each = (strip.getWidth() - gap * (ParamID::numSlots - 1)) / ParamID::numSlots;
+    tableGroups = table.removeFromTop (groupHeight);
+    table.removeFromTop (Ui::Space::cell);
+    tableHints = table.removeFromTop (hintHeight);
+
+    table.removeFromTop (Ui::Space::cell);
+    tableRows = table;
+    layOutRows();
+}
+
+void PluginEditor::layOutRows()
+{
+    // The occupied slots a row each, at the top and in slot order; every empty slot one
+    // outline under them, filling what is left. Four rows of controls for cabinets that do
+    // not exist read as settings to make; one outline reads as a place to put a cabinet.
+    auto area = tableRows;
+    shownOccupancy = occupancy();
 
     for (int slot = 0; slot < ParamID::numSlots; ++slot)
     {
-        strips[(size_t) slot]->setBounds (slot < ParamID::numSlots - 1
-                                              ? strip.removeFromLeft (each)
-                                              : strip);
+        auto& strip = *strips[(size_t) slot];
+        const auto occupied = (shownOccupancy & (1 << slot)) != 0;
 
-        if (slot < ParamID::numSlots - 1)
-            strip.removeFromLeft (gap);
+        strip.setVisible (occupied);
+
+        if (! occupied)
+            continue;
+
+        strip.setBounds (area.removeFromTop (IrStripControl::preferredHeight()));
+        area.removeFromTop (Ui::Space::cell);
     }
+
+    dropZone.setNothingLoaded (shownOccupancy == 0);
+    dropZone.setVisible (shownOccupancy != (1 << ParamID::numSlots) - 1);
+    dropZone.setBounds (area);
+
+    repaint();
+}
+
+int PluginEditor::occupancy() const
+{
+    auto bits = 0;
+
+    for (int slot = 0; slot < ParamID::numSlots; ++slot)
+        if (strips[(size_t) slot]->isOccupied())
+            bits |= 1 << slot;
+
+    return bits;
+}
+
+IrStripControl* PluginEditor::firstEmptyStrip() const
+{
+    for (const auto& strip : strips)
+        if (! strip->isOccupied())
+            return strip.get();
+
+    return nullptr;
 }
 
 //==============================================================================
@@ -299,6 +358,11 @@ void PluginEditor::timerCallback()
 
     for (auto& strip : strips)
         strip->refresh();
+
+    // A slot filled or emptied -- by a load, a drop, the cross, or a session restored --
+    // and the rows move to make room or close up.
+    if (occupancy() != shownOccupancy)
+        layOutRows();
 
     refreshBlendPad();
 
@@ -335,7 +399,12 @@ void PluginEditor::refreshBlendPad()
         anythingLoaded |= loaded;
     }
 
-    library.setCanExport (anythingLoaded);
+    if (exportButton.isEnabled() != anythingLoaded)
+    {
+        exportButton.setEnabled (anythingLoaded);
+        exportButton.setTooltip (anythingLoaded ? "Export the blend as a stereo response."
+                                                : "Load a cabinet before exporting the blend.");
+    }
 }
 
 void PluginEditor::exportBlend()
@@ -372,8 +441,8 @@ void PluginEditor::exportBlend()
 
         if (stream == nullptr)
         {
-            Celine::Vitalo::showPrompt (this, juce::String (JucePlugin_Name) + " export", "Could not export the blend",
-                                        "That file could not be written to.", { "OK" });
+            Ui::showPrompt (this, juce::String (JucePlugin_Name) + " export", "Could not export the blend",
+                                "That file could not be written to.", { "OK" });
             return;
         }
 
@@ -437,72 +506,96 @@ void PluginEditor::beginBlendGesture (bool starting)
 }
 
 //==============================================================================
-//==============================================================================
 void PluginEditor::paint (juce::Graphics& g)
 {
-    // The surround is the darkest thing here, so anything placed on it reads as an
-    // opening rather than a box.
-    g.fillAll (Theme::consoleBackground());
+    g.fillAll (Theme::phWindow());
 
-    g.setColour (Theme::headerBackground());
-    g.fillRect (toolbarBand);
+    // LEAN's masthead: a rule under the band, whose it is, a hairline, what it is.
+    Ui::drawMasthead (g, (float) getWidth(), (float) toolbarHeight, logo.get());
 
-    // Both marks are drawn off their ink rather than their viewBox. Artwork is rarely
-    // centred inside the box it was exported in, so placing it by the box sits it
-    // visibly high -- drawWithin against getDrawableBounds() does not.
-    if (logo != nullptr && ! logoBounds.isEmpty())
-        logo->drawWithin (g, logoBounds.toFloat(), juce::RectanglePlacement::centred, 1.0f);
+    // The page, a step lighter than the window round it, and the rule between its halves.
+    g.setColour (Theme::phPage());
+    g.fillRect (page);
 
-    // The wordmark is centred on its letters rather than on its box: "gallery" has two
-    // descenders, so the box reaches well below the line the word stands on and
-    // centring it sits the word visibly high against the mark beside it.
-    if (wordmark != nullptr && ! wordmarkBounds.isEmpty())
-        Assets::drawWordmark (g, *wordmark, wordmarkBounds.toFloat());
+    g.setColour (Theme::phRule());
+    g.fillRect (divider);
+
+    paintTableHeadings (g);
+}
+
+void PluginEditor::paintTableHeadings (juce::Graphics& g)
+{
+    using Column = IrStripControl::Column;
+
+    // Measured from the same rectangles the rows lay their controls out in, so a name
+    // cannot drift off the column it names.
+    const auto groups = IrStripControl::columnsWithin (tableGroups);
+    const auto hints = IrStripControl::columnsWithin (tableHints);
+
+    // The groups, each over a rule that spans its columns, as PHONICS heads SIGNAL and
+    // POSITION.
+    const struct { const char* name; Column first, last; } spans[] = {
+        { "SIGNAL",    IrStripControl::statesColumn, IrStripControl::resColumn },
+        { "PLACEMENT", IrStripControl::alignColumn,  IrStripControl::panColumn },
+        { "EQ",        IrStripControl::lowColumn,    IrStripControl::highColumn },
+    };
+
+    for (const auto& span : spans)
+    {
+        const auto area = groups[(size_t) span.first].getUnion (groups[(size_t) span.last]).toFloat();
+
+        Ui::textOnCaps (g, span.name, area.withTrimmedBottom (5.0f).withTop (area.getY() + 2.0f),
+                        Ui::spaced (Ui::medium (7.0f), 1.4f), Theme::phLabel());
+
+        g.setColour (Theme::phRule());
+        g.fillRect (area.withTop (area.getBottom() - 1.0f));
+    }
+
+    // Each column's name, faint, centred over it -- the row's own name and the file's
+    // flush left, where what is under them starts.
+    const char* const names[] = { "CAB", "S \xc2\xb7 M \xc2\xb7 \xc3\x98", "IMPULSE RESPONSE", "RES",
+                                  "ALIGN MS", "PAN", "LOW DB", "CUT", "HIGH DB", "CH" };
+
+    for (size_t i = 0; i < hints.size(); ++i)
+    {
+        const auto left = i == (size_t) IrStripControl::cabColumn || i == (size_t) IrStripControl::fileColumn;
+        auto area = hints[i].toFloat();
+
+        if (i == (size_t) IrStripControl::fileColumn)
+            area.removeFromLeft (8.0f);
+
+        Ui::textOnCaps (g, juce::String::fromUTF8 (names[i]), area, Ui::spaced (Ui::medium (7.0f), 1.0f),
+                        i == (size_t) IrStripControl::cabColumn ? Theme::phLabel() : Theme::phFaint(),
+                        left ? juce::Justification::centredLeft : juce::Justification::centred);
+    }
 }
 
 void PluginEditor::paintOverChildren (juce::Graphics& g)
 {
-    // Where one cabinet feeds the next, a connector bridges the gap between their two
-    // strips, on the coloured rules along their tops: the strips joined the way the
-    // cabinets are. Without it the strips look exactly as they do in parallel, and a
+    // Where one cabinet feeds the next, its row's colour bar runs on into the next row's
+    // across the gap between them, blending from one colour to the other: the rows joined
+    // the way the cabinets are. Without it the rows look exactly as they do in parallel, and a
     // muted cabinet that lets the signal through instead of silencing it looks like a
     // fault rather than like a chain.
     const auto routing = routingSelector.getRouting();
 
     for (int slot = 0; slot < ParamID::numSlots - 1; ++slot)
     {
+        if (! strips[(size_t) slot]->isVisible() || ! strips[(size_t) slot + 1]->isVisible())
+            continue;
+
         if (! Parameters::feedsNext (routing, slot))
             continue;
 
         const auto from = strips[(size_t) slot]->getBounds().toFloat();
         const auto to = strips[(size_t) slot + 1]->getBounds().toFloat();
 
-        const auto centre = juce::Point<float> ((from.getRight() + to.getX()) * 0.5f, from.getY() + 1.5f);
-        const auto badge = juce::Rectangle<float> (20.0f, 20.0f).withCentre (centre);
+        // The bar is the first three pixels of the row (IrStripControl::paint).
+        const juce::Rectangle<float> gapBar (from.getX(), from.getCentreY(), 3.0f, to.getCentreY() - from.getCentreY());
 
-        // The two rules run on into each other underneath it.
-        juce::ColourGradient bridge (Theme::irSlot (slot), { from.getRight() - Theme::cornerRadius, centre.y },
-                                     Theme::irSlot (slot + 1), { to.getX() + Theme::cornerRadius, centre.y }, false);
-
-        g.setGradientFill (bridge);
-        g.fillRect (juce::Rectangle<float> (from.getRight() - Theme::cornerRadius, from.getY(),
-                                            to.getX() - from.getRight() + Theme::cornerRadius * 2.0f, 3.0f));
-
-        g.setColour (Theme::consoleBackground());
-        g.fillEllipse (badge);
-
-        g.setGradientFill (bridge);
-        g.drawEllipse (badge.reduced (1.0f), 1.6f);
-
-        // Pointing the way the signal goes.
-        juce::Path chevron;
-        chevron.startNewSubPath (centre.x - 2.0f, centre.y - 4.0f);
-        chevron.lineTo (centre.x + 2.5f, centre.y);
-        chevron.lineTo (centre.x - 2.0f, centre.y + 4.0f);
-
-        g.setColour (Theme::text());
-        g.strokePath (chevron, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved,
-                                                     juce::PathStrokeType::rounded));
+        g.setGradientFill (juce::ColourGradient (Theme::irSlot (slot), { gapBar.getX(), from.getBottom() },
+                                                 Theme::irSlot (slot + 1), { gapBar.getX(), to.getY() }, false));
+        g.fillRect (gapBar.withTop (from.getBottom() - 1.0f).withBottom (to.getY() + 1.0f));
     }
 }
 
@@ -520,56 +613,17 @@ void PluginEditor::resized()
         state.setProperty ("uiHeight", getHeight(), nullptr);
     }
 
-    auto area = getLocalBounds();
-    toolbarBand = area.removeFromTop (headerHeight);
+    // The toolbar, right to left from the edge: settings, bypass, the trim, and EXPORT IR --
+    // AURA's and PHONICS's places and sizes.
+    settingsButton.setBounds (getWidth() - 12 - 33, 6, 33, 33);
+    bypassButton.setBounds (settingsButton.getX() - 4 - 33, 6, 33, 33);
+    outputFader.setBounds (bypassButton.getX() - 16 - Ui::OutputFader::preferredWidth, 10,
+                           Ui::OutputFader::preferredWidth, 24);
+    exportButton.setBounds (outputFader.getX() - 24 - 104, 9, 104, 27);
 
-    {
-        auto header = toolbarBand.reduced (gap + 2, 0);
+    page = getLocalBounds().withTrimmedTop (toolbarHeight).reduced (pageInset);
 
-        // Fitted to its own aspect so it is never squashed, and sat on the band's
-        // centre line.
-        const auto place = [&header] (const std::unique_ptr<juce::Drawable>& art,
-                                      int height, juce::Rectangle<int>& out)
-        {
-            if (art == nullptr)
-                return 0;
-
-            const auto ink = art->getDrawableBounds();
-            const auto aspect = ink.getHeight() > 0.0f ? ink.getWidth() / ink.getHeight() : 1.0f;
-            const auto width = juce::roundToInt ((float) height * aspect);
-
-            out = header.removeFromLeft (width).withSizeKeepingCentre (width, height);
-            return width;
-        };
-
-        place (logo, 20, logoBounds);
-        header.removeFromLeft (14);
-
-        if (wordmark != nullptr)
-        {
-            // Sized by the letters rather than by the ink box: see Assets::xHeightFraction.
-            // A word with an ascender or a descender needs a taller box to put the same
-            // sized letters in it, and asking for the box directly is what made
-            // "gallery" read smaller than "aura" beside the same house mark.
-            const auto letters = 14.0f / Celine::Assets::xHeightFraction (*wordmark);
-            place (wordmark, juce::roundToInt (letters), wordmarkBounds);
-        }
-        else
-            wordmarkText.setBounds (header.removeFromLeft (220));
-
-        // Right to left, so the pair keeps its pitch whatever the window's width.
-        const auto square = [&header] (juce::Component& c)
-        {
-            c.setBounds (header.removeFromRight (Theme::buttonSize)
-                             .withSizeKeepingCentre (Theme::buttonSize, Theme::buttonSize));
-            header.removeFromRight (Theme::buttonGap);
-        };
-
-        square (settingsButton);
-        square (bypassButton);
-    }
-
-    layOutContent (area.reduced (gap));
+    layOutContent (page.reduced (Ui::Space::outer));
 }
 
 //==============================================================================
@@ -577,15 +631,15 @@ void PluginEditor::showSettingsMenu()
 {
     juce::PopupMenu menu;
 
-    juce::PopupMenu::Item theme ("Theme" + ellipsis);
-    theme.setAction ([this] { Celine::Vitalo::showThemeWindow (this); });
-    menu.addItem (theme);
-
-    // Whether to check for updates at launch (CelineUI/UpdatePrompts.h).
+    // Whether to look for a newer version once each time the plugin starts.
     menu.addItem (updates.menuItem());
 
+    juce::PopupMenu::Item theme ("Theme" + ellipsis);
+    theme.setAction ([this] { Ui::showThemeWindow (this); });
+    menu.addItem (theme);
+
     juce::PopupMenu::Item about ("About " + juce::String (JucePlugin_Name) + ellipsis);
-    about.setAction ([this] { Celine::Vitalo::showAboutWindow (this); });
+    about.setAction ([this] { Ui::showAboutWindow (this); });
     menu.addItem (about);
 
     // A menu has no parent to inherit a look and feel from.
@@ -604,31 +658,19 @@ void PluginEditor::applyColours()
     // result of the first rather than the artwork -- which is how a mark ends up stuck
     // on whatever colour the theme happened to be when the window opened.
     logo = Assets::drawable ("logo.svg");
+    powerIcon = Assets::drawable ("power-off-solid-full.svg");
+    gearIcon = Assets::drawable ("gear-solid-full.svg");
 
-    if (logo != nullptr)
-        Assets::tint (*logo, Theme::headerText());
+    for (auto* art : { logo.get(), powerIcon.get(), gearIcon.get() })
+        if (art != nullptr)
+            Assets::tint (*art, Theme::phInk());
 
-    wordmark = Assets::drawable (ProductInfo::wordmarkAsset, Assets::IfMissing::returnNull);
-
-    if (wordmark != nullptr)
-        Assets::tint (*wordmark, Theme::headerText());
-
-    // Here rather than in the constructor: the wordmark is loaded above, so asking
-    // earlier always answered null and left the fallback text showing *behind* the
-    // artwork once it arrived.
-    wordmarkText.setVisible (wordmark == nullptr);
-
-    // Explicitly chosen, so explicitly handed back: an override set once is a snapshot
-    // like any other, and this one is the whole of what "bypassed" looks like.
-    bypassButton.setActiveColour (Theme::danger());
-
-    wordmarkText.setColour (juce::Label::textColourId, Theme::headerText());
+    repaint();
 }
 
 void PluginEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
-    // First, because applyColours may read colours back out of it, and asking before
-    // this ran would answer with the colour the theme is replacing.
+    // First, because applyColours may read colours back out of it.
     //
     // Everything JUCE draws for us is *told* its colours, so the look and feel has to
     // re-read them before anything repaints -- see PluginLookAndFeel::applyPalette.
@@ -642,9 +684,4 @@ void PluginEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     sendLookAndFeelChange();
 
     repaint();
-}
-
-void PluginEditor::refreshBypassLook()
-{
-    bypassButton.setActive (bypassButton.getToggleState());
 }

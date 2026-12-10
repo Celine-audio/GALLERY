@@ -1,6 +1,6 @@
 #pragma once
 
-#include <CelineUI/Vitalo/IconButton.h>
+#include "Lean.h"
 #include <CelineUI/Theme.h>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -40,14 +40,6 @@ namespace Celine
             with the rest of the session. */
         std::function<void (const juce::File&)> onFolderChosen;
 
-        /** Told when the export button is pressed. The panel knows nothing about what
-            is being exported -- that is the processor's business -- so it asks. */
-        std::function<void()> onExport;
-
-        /** Whether there is anything to export, which decides whether the button is
-            live. */
-        void setCanExport (bool);
-
         /** Opens a folder in the list, or shuts it -- what clicking its row does. The
             list stays exactly where it is: only the rows under the folder move. */
         void toggleFolder (const juce::File&);
@@ -58,13 +50,6 @@ namespace Celine
         void paint (juce::Graphics&) override;
         void paintOverChildren (juce::Graphics&) override;
         void resized() override;
-
-        /** One band, the same height as the graph's tab row beside it. The name, the
-            folder and the two buttons all live on that line: a title bar carrying a
-            single word that never changes, with a toolbar under it carrying one more
-            line of text, was two rows doing one row's work -- and every pixel they gave
-            back is a pixel of list. */
-        static constexpr int headerHeight = Theme::tabBarHeight;
 
     private:
         //======================================================================
@@ -122,7 +107,7 @@ namespace Celine
 
         bool isExpanded (const juce::File&) const;
 
-        juce::Label title;
+
 
         /** The folder's name lives in here as the placeholder rather than in a label
             beside it. One control instead of two on a row that has to hold four things,
@@ -136,8 +121,8 @@ namespace Celine
 
         juce::ListBox list { "Cabinets", this };
 
-        Celine::Vitalo::IconButton save { "Export the blend as a stereo response", "floppy-disk-solid-full.svg" };
-        Celine::Vitalo::IconButton browse { "Choose a folder of responses", "folder-open-solid-full.svg" };
+
+        juce::TextButton browse { "FOLDER" + juce::String::fromUTF8 ("\xe2\x80\xa6") };
 
         std::unique_ptr<juce::FileChooser> chooser;
 

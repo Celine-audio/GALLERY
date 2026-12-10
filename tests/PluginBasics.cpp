@@ -3,7 +3,7 @@
 #include <Parameters.h>
 #include <PluginEditor.h>
 #include <PluginProcessor.h>
-#include <CelineUI/Vitalo/AboutPanel.h>
+#include <CelineUI/Lean/Windows.h>
 #include <ui/PluginLookAndFeel.h>
 #include <CelineUI/Theme.h>
 
@@ -258,47 +258,34 @@ TEST_CASE ("The About window builds and names the product", "[ui]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
 
-    Celine::Vitalo::AboutPanel panel;
-    panel.setSize (760, 640);
+    Celine::Lean::AboutPage page;
+    page.setSize (Celine::Lean::AboutPage::defaultWidth, Celine::Lean::AboutPage::defaultHeight);
 
     // The notice is the one thing a host user can reach, and the AGPL leans on it,
     // so an empty or unnamed one is a real failure rather than a cosmetic one.
-    juce::TextEditor* body = nullptr;
+    std::function<juce::TextEditor* (juce::Component&)> findNotice = [&] (juce::Component& parent) -> juce::TextEditor*
+    {
+        for (auto* child : parent.getChildren())
+        {
+            if (auto* editor = dynamic_cast<juce::TextEditor*> (child))
+                return editor;
 
-    for (auto* child : panel.getChildren())
-        if (auto* editor = dynamic_cast<juce::TextEditor*> (child))
-            body = editor;
+            if (auto* found = findNotice (*child))
+                return found;
+        }
+
+        return nullptr;
+    };
+
+    auto* body = findNotice (page);
 
     REQUIRE (body != nullptr);
     CHECK (body->getText().contains (JucePlugin_Name));
     CHECK (body->getText().contains ("AGPL"));
 }
 
-TEST_CASE ("The About window draws its format marks at its own size", "[ui]")
-{
-    // A component's constructor that calls setSize before loading its artwork runs
-    // resized() with nothing to measure, so every mark is placed at zero size and
-    // stays there until something resizes the window again. A dialog that happens to
-    // open at a different size hides that completely -- which is why this asks for
-    // the panel at exactly the size it gives itself.
-    juce::ScopedJuceInitialiser_GUI gui;
-
-    Celine::Vitalo::AboutPanel panel;
-    REQUIRE (panel.getWidth() > 0);
-
-    const auto image = panel.createComponentSnapshot (panel.getLocalBounds(), true, 1.0f);
-    const auto ground = Celine::Theme::chrome();
-
-    // The footer's left half is where the marks go; the Close button is on the right.
-    int inkPixels = 0;
-
-    for (int y = panel.getHeight() - 90; y < panel.getHeight() - 14; ++y)
-        for (int x = 18; x < panel.getWidth() / 2; ++x)
-            if (image.getPixelAt (x, y) != ground)
-                ++inkPixels;
-
-    CHECK (inkPixels > 500);
-}
+// How the About window draws -- its marks among it -- is LEAN's, and the kit's own
+// WindowTests (tests/Lean/WindowTests.cpp, run in this suite) render it.
 
 TEST_CASE ("The plugin does not fade in when the host prepares it", "[audio]")
 {

@@ -4,6 +4,7 @@
 #include <PluginProcessor.h>
 #include <ui/AnalyserGraph.h>
 #include <ui/BlendPad.h>
+#include <ui/CabinetDropZone.h>
 #include <ui/IrStripControl.h>
 #include <ui/LibraryPanel.h>
 #include <ui/RoutingSelector.h>
@@ -128,7 +129,7 @@ namespace
             editor = plugin.createEditorAndMakeActive();
             REQUIRE (editor != nullptr);
 
-            editor->setSize (1500, 667);
+            editor->setSize (1400, (int) (1400.0 / 2.1));
             pump();
         }
 
@@ -162,21 +163,15 @@ namespace
 
         /** The part of the graph where traces live, and nothing else does.
 
-            Not simply the graph's bounds. The tab bar behind the front tab is the
-            toolbar's aubergine, which is a dark violet -- the same *hue* as slot
-            three, and thirty thousand pixels of it. Counted as part of the graph it
-            reports a purple trace on screen whatever the plugin is doing, which is a
-            test that passes for the wrong reason and then fails to fail when the trace
-            really does go missing.
-
-            The row of buttons in the plot's top corner -- zoom, output, split -- are
-            the same trap in miniature: surface() is a dark blue-violet close enough to
-            slot three's hue to be counted, and adding one more button was enough to
-            put the total over the threshold. Hence trimming the top past them. */
+            Not simply the graph's bounds. The heading row and the switches in the
+            plot's top corner are drawn in colours that are not a cabinet's, but any
+            accent or lit rule there is close enough in hue to one of the four to be
+            counted -- a test that passes for the wrong reason, and then fails to fail
+            when a trace really does go missing. Hence trimming the top past them. */
         juce::Rectangle<int> plotArea() const
         {
             return graph().getBounds()
-                .withTrimmedTop (Celine::AnalyserGraph::tabHeight + 80)
+                .withTrimmedTop (Celine::AnalyserGraph::headingHeight + 80)
                 .withTrimmedBottom (30)
                 .reduced (50, 0);
         }
@@ -188,8 +183,8 @@ namespace
         void split()
         {
             for (auto* child : graph().getChildren())
-                if (auto* button = dynamic_cast<juce::TextButton*> (child))
-                    if (button->getButtonText() == "SPLIT")
+                if (auto* button = dynamic_cast<juce::Button*> (child))
+                    if (button->getName() == "SPLIT")
                         button->setToggleState (true, juce::sendNotificationSync);
         }
 
@@ -212,9 +207,8 @@ TEST_CASE ("Every loaded cabinet is drawn, in its own colour", "[ui][graph]")
     {
         // Both tabs, because the two displays are fed by separate code paths and
         // either can stop drawing without the other noticing.
-        for (auto* child : loaded.graph().getChildren())
-            if (auto* tabs = dynamic_cast<Celine::TabHeader*> (child))
-                tabs->setSelected (view);
+        loaded.graph().setView (view == 0 ? Celine::AnalyserGraph::View::spectrum
+                                          : Celine::AnalyserGraph::View::curve);
 
         loaded.pump();
 
@@ -269,44 +263,38 @@ TEST_CASE ("The spectrum draws the blend by default", "[ui][graph]")
     }
 }
 
-TEST_CASE ("The four strips share the graph's width equally", "[ui][layout]")
+TEST_CASE ("The four cabinet rows run the graph's width, one under another", "[ui][layout]")
 {
-    // Four cabinets, four equal strips, and the row exactly as wide as the graph above
-    // it -- a cabinet's controls sit under the curve they draw, which is what makes
-    // reading across from one to the other possible at all.
+    // A row per cabinet, as PHONICS lists its microphones: each exactly as wide as the
+    // graph above them, so the columns line up with each other and the table with the
+    // plot, and stacked in slot order without overlapping.
     LoadedEditor loaded;
 
-    std::vector<juce::Rectangle<int>> strips;
+    std::vector<juce::Rectangle<int>> rows;
     juce::Rectangle<int> graph;
 
     for (auto* child : loaded.editor->getChildren())
     {
         if (auto* strip = dynamic_cast<Celine::IrStripControl*> (child))
-            strips.push_back (strip->getBounds());
+            rows.push_back (strip->getBounds());
 
         if (auto* analyser = dynamic_cast<Celine::AnalyserGraph*> (child))
             graph = analyser->getBounds();
     }
 
-    REQUIRE (strips.size() == (size_t) ParamID::numSlots);
+    REQUIRE (rows.size() == (size_t) ParamID::numSlots);
     REQUIRE_FALSE (graph.isEmpty());
 
-    std::sort (strips.begin(), strips.end(),
-               [] (auto a, auto b) { return a.getX() < b.getX(); });
-
-    for (size_t i = 1; i < strips.size(); ++i)
+    for (size_t i = 0; i < rows.size(); ++i)
     {
-        INFO ("strip " << i);
-        CHECK (std::abs (strips[i].getWidth() - strips[0].getWidth()) <= 1);
-        CHECK (strips[i].getY() == strips[0].getY());
-        CHECK (strips[i].getX() >= strips[i - 1].getRight());
+        INFO ("row " << i);
+        CHECK (rows[i].getX() == graph.getX());
+        CHECK (rows[i].getWidth() == graph.getWidth());
+        CHECK (rows[i].getY() >= graph.getBottom());
+
+        if (i > 0)
+            CHECK (rows[i].getY() >= rows[i - 1].getBottom());
     }
-
-    INFO ("strips " << strips.front().getX() << ".." << strips.back().getRight()
-          << ", graph " << graph.getX() << ".." << graph.getRight());
-
-    CHECK (std::abs (strips.front().getX() - graph.getX()) <= 1);
-    CHECK (std::abs (strips.back().getRight() - graph.getRight()) <= 1);
 }
 
 TEST_CASE ("The blend pad is square", "[ui][layout]")
@@ -363,7 +351,7 @@ TEST_CASE ("Nothing in a strip is laid out on top of anything else", "[ui][layou
     // given the same pixels, which draws as one of them having vanished.
     LoadedEditor loaded;
 
-    loaded.editor->setSize (1280, (int) (1280.0 / 2.25));
+    loaded.editor->setSize (1240, (int) (1240.0 / 2.1));
     loaded.pump();
 
     for (auto* child : loaded.editor->getChildren())
@@ -387,36 +375,43 @@ TEST_CASE ("Nothing in a strip is laid out on top of anything else", "[ui][layou
     }
 }
 
-TEST_CASE ("A knob keeps the colour it was given through a theme change", "[ui]")
+TEST_CASE ("A strip keeps its cabinet's colour through a theme change", "[ui]")
 {
-    // The strips hand their knobs the cabinet's colour, and for a while they handed it
-    // over as a *colour*. That worked until the first theme change, which is when the
-    // window repaints and every ParameterControl re-runs applyColours() -- putting the
-    // arc back on the plugin's accent and losing which cabinet the knob belonged to.
-    //
-    // The strip's own applyColours() had already run by then: the editor applies its
-    // colours first and *then* sends lookAndFeelChanged down the tree, so the child
-    // always got the last word. Holding the role rather than the colour is what fixes
-    // that, and this is the assertion that says so.
+    // A strip wears its slot's colour -- the bar at the head of its row and the cut band -- and
+    // anything handed that colour once keeps a snapshot. The window applies its colours
+    // and *then* tells every child, so a strip that took the colour at construction and
+    // did not take it again would stay on the old one while the graph above it moved.
     using namespace Celine;
 
     const struct Restore { ~Restore() { Theme::palette().reset(); } } restore;
 
+    juce::ScopedJuceInitialiser_GUI gui;
+
     PluginProcessor plugin;
-    Celine::Vitalo::KnobControl knob { plugin.getAPVTS(), ParamID::align[1], "Align" };
+    IrStripControl strip { plugin, 1 };
+    strip.setSize (1000, IrStripControl::preferredHeight());
 
-    knob.setFillRole (Theme::irSlotRole (1));
+    const auto count = [&strip] (juce::Colour wanted)
+    {
+        const auto image = strip.createComponentSnapshot (strip.getLocalBounds(), true, 1.0f);
+        int n = 0;
 
-    auto& slider = knob.getSlider();
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt (x, y).getARGB() == wanted.getARGB())
+                    ++n;
 
-    REQUIRE (slider.findColour (juce::Slider::rotarySliderFillColourId) == Theme::irRed());
+        return n;
+    };
+
+    REQUIRE (count (Theme::irRed()) > 150);
 
     // Somewhere else in the window moves a colour, and every child is told.
-    Theme::palette().set (Theme::Role::irRed, juce::Colour (0xff123456));
-    knob.sendLookAndFeelChange();
+    const juce::Colour moved (0xff123456);
+    Theme::palette().set (Theme::Role::irRed, moved);
+    strip.sendLookAndFeelChange();
 
-    CHECK (slider.findColour (juce::Slider::rotarySliderFillColourId) == juce::Colour (0xff123456));
-    CHECK (slider.findColour (juce::Slider::rotarySliderFillColourId) != Theme::accent());
+    CHECK (count (moved) > 150);
 }
 
 TEST_CASE ("The bypass button follows a bypass pressed in the host", "[ui]")
@@ -430,21 +425,20 @@ TEST_CASE ("The bypass button follows a bypass pressed in the host", "[ui]")
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
 
-    Celine::Vitalo::IconButton* bypass = nullptr;
+    juce::Button* bypass = nullptr;
 
     for (auto* child : editor->getChildren())
-        if (auto* button = dynamic_cast<Celine::Vitalo::IconButton*> (child); button != nullptr && button->getName() == "Bypass")
+        if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getName() == "Bypass")
             bypass = button;
 
     REQUIRE (bypass != nullptr);
-    REQUIRE_FALSE (bypass->isActive());
+    REQUIRE_FALSE (bypass->getToggleState());
 
     plugin.getBypassParameter()->setValueNotifyingHost (1.0f);
     CHECK (bypass->getToggleState());
-    CHECK (bypass->isActive());
 
     plugin.getBypassParameter()->setValueNotifyingHost (0.0f);
-    CHECK_FALSE (bypass->isActive());
+    CHECK_FALSE (bypass->getToggleState());
 
     plugin.editorBeingDeleted (editor.get());
 }
@@ -512,4 +506,47 @@ TEST_CASE ("The routing buttons set the routing, and follow the host", "[ui][rou
 
     CHECK (selector->getRouting() == Parameters::Routing::twoChains);
     CHECK (buttons[(size_t) Parameters::Routing::twoChains]->getToggleState());
+}
+
+TEST_CASE ("Empty slots are one outline under the loaded rows", "[ui][layout]")
+{
+    // With nothing loaded the table is a single outline saying so; with every slot
+    // loaded there is no outline at all and a row per cabinet.
+    const auto find = [] (juce::Component& editor)
+    {
+        std::pair<Celine::CabinetDropZone*, int> found { nullptr, 0 };
+
+        for (auto* child : editor.getChildren())
+        {
+            if (auto* zone = dynamic_cast<Celine::CabinetDropZone*> (child))
+                found.first = zone;
+
+            if (auto* strip = dynamic_cast<Celine::IrStripControl*> (child); strip != nullptr && strip->isVisible())
+                ++found.second;
+        }
+
+        return found;
+    };
+
+    {
+        PluginProcessor plugin;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+
+        const auto [zone, rows] = find (*editor);
+
+        REQUIRE (zone != nullptr);
+        CHECK (zone->isVisible());
+        CHECK (zone->isNothingLoaded());
+        CHECK (rows == 0);
+
+        plugin.editorBeingDeleted (editor.get());
+    }
+
+    LoadedEditor loaded;
+    const auto [zone, rows] = find (*loaded.editor);
+
+    REQUIRE (zone != nullptr);
+    CHECK_FALSE (zone->isVisible());
+    CHECK (rows == ParamID::numSlots);
 }

@@ -83,20 +83,19 @@ namespace Celine
 
         /** Room at each end for the corner frequency.
 
-            Trimmed to what the widest reading actually needs -- "20 kHz" at this size
-            -- rather than the round fifty-two it was. On the one control here whose
+            Trimmed to what the widest reading actually needs -- "6.4K" at this size: the
+            unit is in the column's name, so the readings carry none. On the one control here whose
             usefulness *is* its length, since how precisely a corner can be placed is
             how many pixels there are to place it in, every one of those given to a
             margin is one the bar does not have. */
-        static constexpr float labelWidth = 42.0f;
+        static constexpr float labelWidth = 28.0f;
 
-        // AURA's linear slider exactly: a six-pixel groove and a fourteen-pixel pill
-        // that stands a little proud of it. The two plugins put horizontal sliders in
-        // front of the same people, and a control that is the same control should not
-        // be a different thickness in each.
+        // LEAN's thin track, as the output trim's is, and upright bars for handles. The
+        // handle width is how far the pointer can be from a bar and still take it, not how
+        // wide the bar is drawn (paint draws three pixels, five while held).
         static constexpr float handleWidth = 14.0f;
-        static constexpr float trackHeight = 6.0f;
-        static constexpr float handleHeightProportion = 0.62f;
+        static constexpr float trackHeight = 3.0f;
+        static constexpr float handleHeightProportion = 0.6f;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CutRangeSlider)
     };

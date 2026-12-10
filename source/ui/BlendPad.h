@@ -56,9 +56,6 @@ namespace Celine
             parallel is waiting there when parallel comes back. */
         void setRouting (Parameters::Routing);
 
-        /** Squares off the top corners, for when the pad hangs from a header. */
-        void setAttachedBelowHeader (bool);
-
         /** Called as the dot is dragged. */
         std::function<void (float x, float y)> onDragged;
 
@@ -89,9 +86,6 @@ namespace Celine
         void dragTo (juce::Point<float> pixels, bool snapping);
         void setHovered (bool);
 
-        /** The outline the pad is drawn and clipped in. */
-        juce::Path outline (juce::Rectangle<float>) const;
-
         /** The point drawn for the dot: on the vertical centre line with two chains, and in the
             middle in series, whatever is stored. */
         juce::Point<float> shown() const noexcept;
@@ -106,7 +100,6 @@ namespace Celine
         ParamID::PerSlot<bool> loaded {};
 
         Parameters::Routing routing = Parameters::Routing::parallel;
-        bool attached = false;
 
         bool dragging = false, hovered = false;
 

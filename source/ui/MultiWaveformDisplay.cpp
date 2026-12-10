@@ -1,6 +1,6 @@
 #include "MultiWaveformDisplay.h"
 
-#include <CelineUI/Fonts.h>
+#include "Lean.h"
 #include "PlotGeometry.h"
 #include <CelineUI/Theme.h>
 
@@ -64,7 +64,11 @@ juce::Rectangle<float> MultiWaveformDisplay::plotArea() const
 //==============================================================================
 void MultiWaveformDisplay::paint (juce::Graphics& g)
 {
-    g.fillAll (Theme::consoleBackground());
+    // The page round the plot, where the scales are written, and the well the traces are
+    // drawn in, as AURA draws its graph.
+    g.fillAll (Theme::phPage());
+    g.setColour (Theme::phWell());
+    g.fillRect (plotArea());
 
     drawTimeAxis (g);
 
@@ -101,7 +105,7 @@ void MultiWaveformDisplay::drawTimeAxis (juce::Graphics& g) const
     if (plot.getWidth() <= 0.0f || plot.getHeight() <= 0.0f)
         return;
 
-    g.setFont (Fonts::light (10.0f));
+    g.setFont (Ui::mono (7.0f));
 
     // A round number of milliseconds per division, chosen so the labels stay readable
     // whether the view is showing eight milliseconds or two hundred.
@@ -124,21 +128,21 @@ void MultiWaveformDisplay::drawTimeAxis (juce::Graphics& g) const
         if (x > plot.getRight() + 1.0f)
             break;
 
-        g.setColour (Theme::grid().withAlpha (0.28f));
+        g.setColour (Theme::phRule());
         g.drawVerticalLine ((int) x, plot.getY(), plot.getBottom());
 
-        g.setColour (Theme::graphText());
+        g.setColour (Theme::phDim());
         g.drawText (juce::String (ms, ms < 10.0 && step < 1.0 ? 1 : 0),
                     juce::Rectangle<float> (x - 22.0f, plot.getBottom() + 4.0f, 44.0f, 14.0f).toNearestInt(),
                     juce::Justification::centred, false);
     }
 
     // The centre line, which is what a signed waveform is read against.
-    g.setColour (Theme::grid().withAlpha (0.5f));
+    g.setColour (Theme::phTrack());
     g.drawHorizontalLine ((int) plot.getCentreY(), plot.getX(), plot.getRight());
 
-    g.setColour (Theme::graphText());
-    g.drawText ("ms", juce::Rectangle<float> (2.0f, plot.getBottom() + 4.0f, PlotGeometry::axisLeft, 14.0f).toNearestInt(),
+    g.setColour (Theme::phDim());
+    g.drawText ("MS", juce::Rectangle<float> (2.0f, plot.getBottom() + 4.0f, PlotGeometry::axisLeft, 14.0f).toNearestInt(),
                 juce::Justification::centredLeft, false);
 }
 

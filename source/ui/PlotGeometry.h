@@ -127,7 +127,7 @@ struct PlotGeometry
     static juce::String label (float hz)
     {
         if (hz >= 1000.0f)
-            return juce::String (hz / 1000.0f, hz < 10000.0f ? 0 : 0) + "k";
+            return juce::String (hz / 1000.0f, hz < 10000.0f ? 0 : 0) + "K";
 
         return juce::String ((int) hz);
     }

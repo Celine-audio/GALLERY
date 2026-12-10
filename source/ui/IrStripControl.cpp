@@ -1,34 +1,30 @@
 #include "IrStripControl.h"
 
 #include "../PluginProcessor.h"
-#include <CelineUI/Fonts.h>
-#include "PluginLookAndFeel.h"
+#include <CelineUI/EmbeddedAssets.h>
 #include <CelineUI/Theme.h>
-#include <CelineUI/Vitalo/Windows.h>
 
 using namespace Celine;
 
 namespace
 {
-    constexpr int gap = 10;
-    constexpr int pillHeight = 26;
+    /** Between two cells of the row: LEAN's cell. */
+    constexpr int cell = Ui::Space::cell;
 
-    /** Between the three pills. Tighter than the gap between the two groups, so they
-        read as one control with three positions rather than as three controls. */
-    constexpr int pillGap = 6;
-    constexpr int loadHeight = 28;
-    constexpr int nameHeight = 15;
-    constexpr int knobHeight = 84;
-    constexpr int cutHeight = 30;
-    constexpr int slopeHeight = 26;
-    constexpr int slopeWidth = 92;
+    /** The columns' widths, where they are fixed -- the switches' is three squares a row tall
+        and the cells between them -- and the file takes what is left, so a long name has the
+        most room the window can give it. */
+    constexpr int columnWidths[IrStripControl::numColumns] = {
+        56,                                                          // cab
+        3 * IrStripControl::preferredHeight() + 2 * Ui::Space::cell, // S, M, Ø
+        0,                                                           // file: the rest
+        64, 72, 52,                                                  // res, align, pan
+        60, 160, 60,                                                 // low slope, cut, high slope
+        52                                                           // channels
+    };
 
-    /** Air between the state pills and the Load button, whatever else has to give. */
-    constexpr int minimumRowGap = 12;
-
-    /** How far in from the strip's edge the cut bar starts -- less than the margin the
-        other rows keep, since it is the one control that wants the length. */
-    constexpr int barInset = 6;
+    /** The colour bar at the head of a row, as PHONICS marks the microphone in front. */
+    constexpr int barWidth = 3;
 
     /** The formats the loader reads, written once: the browser's filter and the
         drop target's test are the same list, and two copies of it is one format
@@ -58,15 +54,35 @@ namespace
 }
 
 //==============================================================================
+std::array<juce::Rectangle<int>, IrStripControl::numColumns> IrStripControl::columnsWithin (juce::Rectangle<int> row)
+{
+    auto fixed = 0;
+
+    for (const auto width : columnWidths)
+        fixed += width;
+
+    const auto file = juce::jmax (0, row.getWidth() - fixed - cell * (numColumns - 1));
+
+    std::array<juce::Rectangle<int>, numColumns> columns;
+
+    for (size_t i = 0; i < columns.size(); ++i)
+    {
+        columns[i] = row.removeFromLeft (i == (size_t) fileColumn ? file : columnWidths[i]);
+        row.removeFromLeft (cell);
+    }
+
+    return columns;
+}
+
 IrStripControl::IrStripControl (PluginProcessor& processor, int slotIndex)
     : processorRef (processor),
       slot (slotIndex),
-      alignKnob (processor.getAPVTS(), ParamID::align[(size_t) slotIndex], "Align"),
-      panKnob (processor.getAPVTS(), ParamID::pan[(size_t) slotIndex], "Pan")
+      alignBox (*processor.getAPVTS().getParameter (ParamID::align[(size_t) slotIndex])),
+      panBox (*processor.getAPVTS().getParameter (ParamID::pan[(size_t) slotIndex]))
 {
     buildStateButtons();
     buildFileControls();
-    buildKnobs();
+    buildValueControls();
     buildCutControls();
 
     applyColours();
@@ -77,8 +93,22 @@ void IrStripControl::buildStateButtons()
     auto& state = processorRef.getAPVTS();
     const auto index = (size_t) slot;
 
-    for (auto* button : { &soloButton, &muteButton, &phaseButton })
+    // Each lights in its own colour rather than the accent: the three mean different
+    // things, and a row of three accent rules would say only "something is on".
+    const std::array<std::tuple<Ui::Toggle*, juce::String, Theme::Role>, 3> states {{
+        { &soloButton,  "S",                                 Theme::Role::solo },
+        { &muteButton,  "M",                                 Theme::Role::mute },
+        { &phaseButton, juce::String::fromUTF8 ("\xc3\x98"), Theme::Role::phase },
+    }};
+
+    for (const auto& [button, glyph, role] : states)
+    {
+        button->setGlyph (glyph);
+        button->setLitRole (role);
+        button->setClickingTogglesState (true);
+        button->setTooltip (button->getName());
         addAndMakeVisible (button);
+    }
 
     stateAttachments[0] = std::make_unique<juce::ButtonParameterAttachment> (
         *state.getParameter (ParamID::solo[index]), soloButton);
@@ -90,46 +120,58 @@ void IrStripControl::buildStateButtons()
 
 void IrStripControl::buildFileControls()
 {
-    // The same slate every other button in the window wears: Load is the ordinary
-    // action here, and colouring it apart from the rest said it was the exceptional one.
-    loadButton.setTooltip ("Load a cabinet response. Files can be drag-and-dropped.");
-    loadButton.onClick = [this] { chooseFile(); };
-    addAndMakeVisible (loadButton);
+    fileButton.setTooltip ("Load a cabinet response. Files can be drag-and-dropped.");
+    fileButton.onClick = [this] { chooseFile(); };
 
-    // The house cross, drawn from the icon set rather than set as a multiplication
-    // sign: a typeface's glyph is whatever weight and proportion that face gives it,
-    // where the artwork matches the other icons in the window.
-    clearButton.setActiveColour (Theme::discard());
+    // The name on the left in the page's mono, as every value is set; LOAD… on the right in the
+    // label grey, so the field says what a click on it does whatever it holds. A missing
+    // file is named in the error red: the session still holds a path that leads nowhere.
+    fileButton.painter = [this] (juce::Graphics& g, juce::Rectangle<float> area, bool hovered, bool down)
+    {
+        Ui::drawField (g, area, hovered, down);
+
+        const auto load = juce::String ("LOAD") + juce::String::fromUTF8 ("\xe2\x80\xa6");
+        const auto loadFont = Ui::spaced (Ui::medium (7.5f), 0.8f);
+        const auto loadWidth = juce::GlyphArrangement::getStringWidth (loadFont, load) + 8.0f;
+
+        auto inner = area.reduced (8.0f, 0.0f);
+        Ui::text (g, load, inner.removeFromRight (loadWidth), loadFont, Theme::phDim(), juce::Justification::centredRight);
+
+        Ui::text (g, shownName, inner, Ui::mono (7.5f), nameMissing ? Theme::error() : Theme::phInk(),
+                  juce::Justification::centredLeft);
+    };
+
+    addAndMakeVisible (fileButton);
+
+    // The house cross, drawn from the icon set rather than set as a multiplication sign:
+    // a typeface's glyph is whatever weight and proportion that face gives it, where the
+    // artwork matches the other icons in the window. A field like the switches beside it,
+    // its cross in the discard red: a row is only shown while there is something in it to
+    // throw away.
     clearButton.setTooltip ("Remove the cabinet response.");
+    clearButton.painter = [this] (juce::Graphics& g, juce::Rectangle<float> area, bool hovered, bool down)
+    {
+        Ui::drawField (g, area, hovered, down, Theme::discard());
 
-    // More air than a toolbar icon gets. This one stands at the end of a row of letter
-    // pills, and an X scaled to the same box as a gear reaches its corners where a
-    // letter does not -- so at the toolbar's inset it came out reading as twice the
-    // weight of the S, M and O beside it.
-    clearButton.setIconInset (0.35f);
+        if (crossIcon != nullptr)
+            crossIcon->drawWithin (g, area.withSizeKeepingCentre (9.0f, 9.0f), juce::RectanglePlacement::centred, 1.0f);
+    };
+
     clearButton.onClick = [this]
     {
         processorRef.unloadImpulseResponse (slot);
         refresh();
     };
     addAndMakeVisible (clearButton);
-
-    channels.setFont (Fonts::light (9.5f));
-    channels.setJustificationType (juce::Justification::centredLeft);
-    channels.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (channels);
-
-    fileName.setFont (Fonts::light (11.0f));
-    fileName.setColour (juce::Label::textColourId, Theme::comment());
-    fileName.setJustificationType (juce::Justification::centredRight);
-    fileName.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (fileName);
 }
 
-void IrStripControl::buildKnobs()
+void IrStripControl::buildValueControls()
 {
-    resolutionButton.setTooltip ("Normal : 2048 samples"
-                                 "High : 8192 samples"
+    alignBox.setTooltip ("Delays this cabinet against the others, in milliseconds.");
+    panBox.setTooltip ("Places this cabinet in the stereo field.");
+
+    resolutionButton.setTooltip ("Normal : 2048 samples\n"
+                                 "High : 8192 samples\n"
                                  "Ultra : 52000 samples");
 
     resolutionButton.onClick = [this]
@@ -150,23 +192,8 @@ void IrStripControl::buildKnobs()
         refresh();
     };
 
-    addAndMakeVisible (resolutionButton);
-
-    // The parameter supplies the number -- its own string function, through the
-    // attachment -- and this puts the unit after it, so the two cannot disagree about
-    // how many decimals a millisecond gets.
-    alignKnob.getSlider().setTextValueSuffix (" ms");
-
-    for (auto* knob : { &alignKnob, &panKnob })
-    {
-        // The cabinet's colour, told once and kept. Handing the slider the colour here
-        // instead put it back on the accent the first time the theme moved, because
-        // ParameterControl::applyColours() runs again on every theme change and wrote
-        // over it -- and the strip's own applyColours() had already run by then.
-        knob->setFillRole (Theme::irSlotRole (slot));
-
-        addAndMakeVisible (knob);
-    }
+    for (auto* control : std::initializer_list<juce::Component*> { &alignBox, &resolutionButton, &panBox })
+        addAndMakeVisible (control);
 }
 
 void IrStripControl::buildCutControls()
@@ -186,9 +213,10 @@ void IrStripControl::buildCutControls()
         // nothing, which draws as a chevron with no word beside it and reads as a
         // rendering fault rather than a missing list.
         for (const auto slope : Parameters::slopes)
-            box->addItem (juce::String (slope) + " dB", slope);
+            box->addItem (juce::String (slope), slope);
 
         box->setTooltip ("Sets the slope of the cut, in decibels per octave.");
+        box->setWantsKeyboardFocus (false);
         addAndMakeVisible (box);
     }
 
@@ -202,34 +230,20 @@ IrStripControl::~IrStripControl() = default;
 
 void IrStripControl::applyColours()
 {
-    // The same slate every other button in the window wears: Load is the ordinary
-    // action here, and colouring it apart from the rest said it was the exceptional one.
-    //
-    // stripButton(), which is every button standing on a strip: these, the three pills,
-    // the cross, the resolution button and the two slope boxes. They were the house's
-    // button() and briefly came out in two colours besides -- the dropdowns and the X on
-    // one role, Load and the pills on another. One role now, and it is the strips' own,
-    // so re-slating them leaves the toolbar and the graph where they are.
-    loadButton.setColour (juce::TextButton::buttonColourId, Theme::stripButton());
+    // Re-read from the binary and tinted here, not in the constructor: tinting writes the
+    // colour into the drawable, so a second pass would colour the result of the first.
+    crossIcon = Assets::drawable ("xmark-solid-full.svg");
 
-    clearButton.setFillRole (Theme::Role::stripButton);
-
-    // The slope boxes take the look and feel's default otherwise, which is button().
-    for (auto* box : { &lowSlope, &highSlope })
-        box->setColour (juce::ComboBox::backgroundColourId, Theme::stripButton());
-
-    // Explicitly chosen, so explicitly handed back on every theme change: an override
-    // set once in the constructor is a snapshot, and this one was the reason Discard
-    // stayed the colour it was born in while the rest of the strip followed.
-    clearButton.setActiveColour (Theme::discard());
+    if (crossIcon != nullptr)
+        Assets::tint (*crossIcon, Theme::discard());
 
     cutRange.setAccentColour (colour());
 
-    // The rest is refresh()'s: the filename's ink, and the resolution button's three
-    // looks. That one only redraws when the tier moves, so forgetting which tier is
-    // showing is what makes it take the new colours.
+    // The resolution switch only redraws when the tier moves, so forgetting which tier
+    // is showing is what makes it take the new colours.
     shownResolution = -1;
     refresh();
+    repaint();
 }
 
 //==============================================================================
@@ -238,40 +252,27 @@ void IrStripControl::refresh()
     const auto loaded = processorRef.isSlotLoaded (slot);
     const auto name = processorRef.getResponseName (slot);
 
-    // A slot whose file has gone missing is named as missing rather than left looking
-    // empty: the path is still in the session, and "nothing loaded" would be a lie
-    // that costs somebody an hour of wondering where their cabinet went.
-    const auto stored = processorRef.getAPVTS().state
-                            .getProperty (ParamID::fileProperty[(size_t) slot], juce::String())
-                            .toString();
-
-    const auto text = loaded ? name
-                     : stored.isNotEmpty() ? "Missing: " + juce::File (stored).getFileName()
-                                           : juce::String ("Nothing loaded");
-
-    if (fileName.getText() != text)
-        fileName.setText (text, juce::dontSendNotification);
-
-    fileName.setColour (juce::Label::textColourId,
-                        ! loaded && stored.isNotEmpty() ? Theme::error() : Theme::comment());
+    // A slot whose file has gone missing is named as missing rather than dropped from the
+    // table: the path is still in the session, and an empty slot would be a lie that costs
+    // somebody an hour of wondering where their cabinet went.
+    const auto stored = storedPath();
+    const auto text = loaded ? name : stored.isNotEmpty() ? "Missing: " + juce::File (stored).getFileName() : juce::String();
 
     // Blank rather than "MONO" when there is nothing loaded: an empty slot is not a
     // mono one, and a badge on it would be answering a question nobody asked.
-    channels.setText (loaded ? (processorRef.getResponseChannels (slot) > 1 ? "STEREO" : "MONO")
-                             : juce::String(),
-                      juce::dontSendNotification);
+    const auto channels = loaded ? juce::String (processorRef.getResponseChannels (slot) > 1 ? "STEREO" : "MONO")
+                                 : juce::String();
 
-    channels.setColour (juce::Label::textColourId, Theme::comment());
+    const auto missing = ! loaded && stored.isNotEmpty();
 
-    // Nothing to empty is nothing to press. Left enabled it would be a button that
-    // sometimes does nothing, which is a button you have to test to understand.
-    const auto canDiscard = loaded || stored.isNotEmpty();
-
-    clearButton.setEnabled (canDiscard);
-
-    // ...and it only wears the red while it is live. An empty slot's cross sits in the
-    // same slate as everything else: there is nothing there to warn about.
-    clearButton.setActive (canDiscard);
+    if (text != shownName || channels != shownChannels || missing != nameMissing)
+    {
+        shownName = text;
+        shownChannels = channels;
+        nameMissing = missing;
+        fileButton.repaint();
+        repaint();
+    }
 
     auto& apvts = processorRef.getAPVTS();
 
@@ -285,25 +286,23 @@ void IrStripControl::refresh()
     {
         shownResolution = tier;
 
-        resolutionButton.setButtonText (Parameters::resolutionNames[(size_t) tier]);
+        resolutionButton.setGlyph (Ui::upper (Parameters::resolutionNames[(size_t) tier]));
 
-        // Three looks for three settings. The middle one wears the accent every other
-        // filled control does; the top one wears its own colour, because it is not
-        // simply more of the same -- it is past a second of response, which is a reverb
-        // rather than a cabinet and costs the convolution accordingly.
-        resolutionButton.setColour (juce::TextButton::buttonColourId,
-                                    tier == 0 ? Theme::stripButton()
-                                  : tier == 1 ? Theme::accent()
-                                              : Theme::ultra());
+        // Three looks for three settings. NORMAL is unlit, as every switch at rest is;
+        // HIGH lights in the accent every other lit control does; ULTRA in its own green,
+        // because it is not simply more of the same -- it is past a second of response,
+        // which is a reverb rather than a cabinet and costs the convolution accordingly.
+        resolutionButton.setToggleState (tier > 0, juce::dontSendNotification);
 
-        resolutionButton.setColour (juce::TextButton::textColourOffId,
-                                    tier == 2 ? Theme::onPill() : Theme::text());
+        if (tier == 2)
+            resolutionButton.setLitRole (Theme::Role::ultra);
+        else
+            resolutionButton.clearLitRole();
 
         resolutionButton.repaint();
     }
 }
 
-//==============================================================================
 juce::RangedAudioParameter* IrStripControl::cutParameter (CutRangeSlider::Handle handle) const
 {
     const auto index = (size_t) slot;
@@ -337,7 +336,6 @@ void IrStripControl::beginCutGesture (CutRangeSlider::Handle handle, bool starti
     }
 }
 
-//==============================================================================
 void IrStripControl::chooseFile()
 {
     // Where this slot's own file lives if it has one, and otherwise wherever the last
@@ -381,7 +379,7 @@ void IrStripControl::load (const juce::File& file)
         return;
     }
 
-    Celine::Vitalo::showPrompt (
+    Ui::showPrompt (
         this, juce::String (JucePlugin_Name) + " import", "Impulse response is stereo",
         file.getFileName() + " is stereo.\n\nWhich channel should this slot use?",
         { "Left", "Right", "Both" },
@@ -406,7 +404,7 @@ void IrStripControl::loadSide (const juce::File& file, ImpulseResponse::Side sid
         // The loader's own words. It knows whether the file was too long, in a format
         // this build cannot read, or simply not there, and those want different things
         // done about them.
-        Celine::Vitalo::showPrompt (this, juce::String (JucePlugin_Name) + " import", "Could not load that response",
+        Ui::showPrompt (this, juce::String (JucePlugin_Name) + " import", "Could not load that response",
                                     result.getErrorMessage(), { "OK" });
     }
 
@@ -482,159 +480,92 @@ void IrStripControl::itemDragExit (const SourceDetails&)
 }
 
 //==============================================================================
+//==============================================================================
 void IrStripControl::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat();
-
-    g.setColour (Theme::background());
-    g.fillRoundedRectangle (bounds, Theme::cornerRadius);
-
-    // The slot's colour, as a rule along the top. Four strips are otherwise identical,
-    // and which curve above belongs to which set of knobs is the one thing somebody
-    // has to be able to answer without counting across.
-    //
-    // The full width of the block, clipped to the block's own corners rather than
-    // inset and rounded to a lozenge of its own. A pill sitting short of both edges
-    // reads as a badge laid on the strip; this reads as the strip's top edge, which is
-    // what it is meant to be.
+    // The row's name: a bar in the slot's colour at its head, as PHONICS marks a
+    // microphone, and the cabinet's number beside it. Four rows are otherwise identical,
+    // and which curve above belongs to which row is the one thing somebody has to be
+    // able to answer without counting down.
     {
-        juce::Path rounded;
-        rounded.addRoundedRectangle (bounds, Theme::cornerRadius);
-
-        juce::Graphics::ScopedSaveState clipped (g);
-        g.reduceClipRegion (rounded);
+        auto name = cells[cabColumn].toFloat();
 
         g.setColour (colour());
-        g.fillRect (bounds.withHeight (3.0f));
+        g.fillRect (name.removeFromLeft ((float) barWidth));
+
+        Ui::textOnCaps (g, "CAB " + juce::String (slot + 1), name.withTrimmedLeft (8.0f),
+                        Ui::spaced (Ui::medium (8.5f), 1.2f), Theme::phInk());
     }
 
+    // STEREO or MONO, last in the row: a readout, so no box round it. Blank with nothing
+    // loaded -- an empty slot is not a mono one.
+    if (shownChannels.isNotEmpty())
+        Ui::textOnCaps (g, shownChannels, cells[channelsColumn].toFloat(), Ui::spaced (Ui::medium (7.0f), 1.0f),
+                        Theme::phDim(), juce::Justification::centred);
+}
+
+void IrStripControl::paintOverChildren (juce::Graphics& g)
+{
+    // A file held over the row: the row outlined in the slot's colour, so the drop says
+    // where it will land.
     if (fileHovering)
     {
-        g.setColour (colour().withAlpha (0.6f));
-        g.drawRoundedRectangle (bounds.reduced (1.0f), Theme::cornerRadius, 2.0f);
+        g.setColour (colour());
+        g.drawRect (getLocalBounds().toFloat(), 2.0f);
     }
-}
-
-void IrStripControl::layOutTopRow (juce::Rectangle<int> row)
-{
-    const auto buttonHeight = juce::jmin (pillHeight, row.getHeight());
-
-    // The three pills and the X are one set of four squares and stay that size at every
-    // window size. They used to share the row proportionally, which meant a letter in a
-    // 34-wide pill at the default size and a letter in a 24-wide one at the smallest --
-    // four buttons that are the same button quietly becoming four different shapes.
-    //
-    // What gives way instead is the air in the middle. It is the only thing in the row
-    // with nothing to say about its own width, so it is the only thing that can be
-    // shortened without something else looking wrong.
-    // Square, off the row's own height, so they are the same shape at every window
-    // size rather than the same number of pixels. The X at the far end is the fourth
-    // of the set and takes the same side.
-    const auto side = buttonHeight;
-    const auto pillsWidth = side * 3 + pillGap * 2;
-
-    auto pills = row.removeFromLeft (juce::jmin (pillsWidth, row.getWidth()))
-                    .withSizeKeepingCentre (pillsWidth, buttonHeight);
-
-    soloButton.setBounds (pills.removeFromLeft (side));
-    pills.removeFromLeft (pillGap);
-    muteButton.setBounds (pills.removeFromLeft (side));
-    pills.removeFromLeft (pillGap);
-    phaseButton.setBounds (pills.removeFromLeft (side));
-
-    // The air between the two groups, taken before Load can claim it rather than left
-    // over afterwards. It is what shrinks, down to the point where the row is out of
-    // room and Load starts giving way too.
-    row.removeFromLeft (minimumRowGap);
-
-    // Load and its X take the rest, up to a width past which Load stops looking like a
-    // button and starts looking like a banner. Measured before the rectangle is taken:
-    // removeFrom mutates what it is called on, so asking `row` for its width a second
-    // time in the same expression asks the remainder, and both buttons came out zero
-    // pixels wide.
-    const auto rightWidth = juce::jmax (0, juce::jmin (row.getWidth(), 170 + side + 4));
-
-    auto right = row.removeFromRight (rightWidth).withSizeKeepingCentre (rightWidth, buttonHeight);
-
-    // The X is a pill wearing a glyph instead of a letter, so it is a pill's size.
-    clearButton.setBounds (right.removeFromRight (juce::jmin (side, right.getWidth())));
-    right.removeFromRight (4);
-
-    loadButton.setBounds (right);
-}
-
-void IrStripControl::layOutKnobs (juce::Rectangle<int> row)
-{
-    const auto each = row.getWidth() / 3;
-
-    alignKnob.setBounds (row.removeFromLeft (each));
-
-    {
-        // Centred on the knobs beside it rather than on the column, so the row reads as
-        // three controls on one line rather than two and something floating.
-        const auto middle = row.removeFromLeft (each);
-        const auto width = juce::jmin (middle.getWidth() - 8, 76);
-
-        resolutionButton.setBounds (middle.withSizeKeepingCentre (width, slopeHeight));
-    }
-
-    panKnob.setBounds (row);
 }
 
 void IrStripControl::resized()
 {
-    auto area = getLocalBounds().reduced (gap + 2, gap);
+    cells = columnsWithin (getLocalBounds());
 
-    // Shares of the strip's height rather than pixel counts. Pixels do not survive this
-    // window: its aspect is fixed and the whole of it scales, so a strip is 215 tall at
-    // the default size and 175 at the smallest -- and a layout taking fixed heights off
-    // the top left the knobs the remainder, which at the small end was fifteen pixels.
-    // That drew four labels with no knobs under them, and no error to say so.
-    const auto rows = area.getHeight();
-
-    const auto take = [&area, rows] (float share, int most = 10000)
+    // The three switches are squares, the row's height on a side, a cell apart.
     {
-        return area.removeFromTop (juce::jmin (most, juce::roundToInt ((float) rows * share)));
-    };
+        auto states = cells[statesColumn];
 
-    layOutTopRow (take (0.21f, juce::jmax (pillHeight, loadHeight) + 4));
-
-    {
-        // The badge on the left, the name filling what is left of the same row.
-        auto row = take (0.10f, nameHeight);
-
-        channels.setBounds (row.removeFromLeft (46));
-        fileName.setBounds (row);
+        for (auto* button : { &soloButton, &muteButton, &phaseButton })
+        {
+            button->setBounds (states.removeFromLeft (getHeight()));
+            states.removeFromLeft (cell);
+        }
     }
 
-    // The knobs get whatever is left once the two rows below have had their share, so
-    // they grow with the window rather than being squeezed out of it.
-    const auto slopes = juce::jmin (slopeHeight, juce::roundToInt ((float) rows * 0.17f));
-    const auto cut = juce::jmin (cutHeight, juce::roundToInt ((float) rows * 0.15f));
+    // The name and its cross: the cross a square at the end, the name everything else.
+    {
+        auto file = cells[fileColumn];
 
-    // Centred in what is left rather than taken off the top of it. The knobs are capped
-    // at a height, so on a tall strip there is room to spare -- and taking their share
-    // from the top put every pixel of it in one place, as a hole between the knobs and
-    // the cut bar that grew as the window did. Centring spends it above and below in
-    // equal parts, which is the spacing the rest of the strip is drawn on.
-    auto middle = area;
-    middle.removeFromBottom (slopes + cut + 4);
+        clearButton.setBounds (file.removeFromRight (getHeight()));
+        file.removeFromRight (cell);
+        fileButton.setBounds (file);
+    }
 
-    layOutKnobs (middle.withSizeKeepingCentre (middle.getWidth(),
-                                               juce::jmin (knobHeight, middle.getHeight())));
+    resolutionButton.setBounds (cells[resColumn]);
+    alignBox.setBounds (cells[alignColumn]);
+    panBox.setBounds (cells[panColumn]);
 
-    auto slopeRow = area.removeFromBottom (slopes);
-    lowSlope.setBounds (slopeRow.removeFromLeft (juce::jmin (slopeWidth, slopeRow.getWidth() / 2)));
-    highSlope.setBounds (slopeRow.removeFromRight (juce::jmin (slopeWidth, slopeRow.getWidth())));
+    // The slopes either side of the band they shape: the low slope by the band's low
+    // end, the high by its high one.
+    lowSlope.setBounds (cells[lowColumn]);
+    cutRange.setBounds (cells[cutColumn]);
+    highSlope.setBounds (cells[highColumn]);
+}
 
-    area.removeFromBottom (4);
+juce::String IrStripControl::storedPath() const
+{
+    return processorRef.getAPVTS().state.getProperty (ParamID::fileProperty[(size_t) slot], juce::String()).toString();
+}
 
-    // The bar reaches out to the strip's own edge rather than to the margin the other
-    // rows keep. Nothing else here wants that -- a knob against the panel edge reads as
-    // falling off it -- but a slider is a distance, and every pixel of margin is a pixel
-    // of resolution it does not have.
-    const auto bar = area.removeFromBottom (juce::jmin (cut, area.getHeight()));
+bool IrStripControl::isOccupied() const
+{
+    return processorRef.isSlotLoaded (slot) || storedPath().isNotEmpty();
+}
 
-    cutRange.setBounds (bar.withX (barInset)
-                           .withWidth (juce::jmax (0, getWidth() - barInset * 2)));
+bool IrStripControl::canLoad (const juce::File& file)
+{
+    return isAudioFile (file);
+}
+
+juce::File IrStripControl::fileFromDrag (const juce::var& description)
+{
+    return droppedFile (description);
 }

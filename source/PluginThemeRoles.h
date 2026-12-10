@@ -1,40 +1,46 @@
 #pragma once
 
+#include <CelineUI/Lean/LeanThemeRoles.h>
+
 /*
-    GALLERY's own themeable colours, added to the house list in `ui/ThemeRoles.h`.
+    GALLERY's own themeable colours, added to the house list in CelineUI/ThemeRoles.h.
 
-    A plugin declares here whatever the shared kit has no name for. The four cabinet
-    colours are the clearest case: telling four responses apart is the whole job of this
-    window, so they are as much a part of the theme as the chrome is -- and somebody who
-    themes the plugin and cannot reach them has not themed it.
+    Two families. The first is LEAN's (CelineUI/Lean/LeanThemeRoles.h): the neutral greys the
+    page is drawn in, listed in the theme editor under Page. Every LEAN plugin has the same
+    ones, so a theme written in AURA or PHONICS loads here and moves the same greys.
 
-    The two curves below them are the same argument arriving late. Both ship in the
-    interface's own ink -- the blend in text(), the output in comment() -- and that is
-    deliberate: neither is a cabinet, and a fifth and sixth hue would put them in the set
-    of four they are drawn against. But shipping *at* a colour is not the same as *being*
-    that colour, and while they were literal calls to text() and comment() there was no
-    way to restyle the labels in this window without the graph moving with them.
+    The second is what only this plugin draws. The four cabinet colours are the clearest
+    case: telling four responses apart is the whole job of this window, so they are as much
+    a part of the theme as the greys are -- and somebody who themes the plugin and cannot
+    reach them has not themed it.
 
-    See ui/ThemeRoles.h for the shape of an entry and for the warning about renaming.
+    The two curves below them ship in the page's own ink and label grey, and that is
+    deliberate: neither is a cabinet, and a fifth and sixth hue would put them in the set of
+    four they are drawn against. Roles of their own all the same, so the labels can be
+    restyled without the graph moving with them.
+
+    The three slot states light in colours of their own rather than the accent, because they
+    mean different things -- and not in the slot's colour, because solo means the same thing on
+    all four cabinets.
+
+    See CelineUI/ThemeRoles.h for the shape of an entry and for the warning about renaming.
 */
 #define CELINE_PLUGIN_THEME_ROLES(X)                                                    \
+    CELINE_LEAN_THEME_ROLES (X, "Page")                                                 \
+                                                                                        \
     X (irTeal,      "Cabinet 1",           "Cabinets",   0xff3ecfc0)                    \
     X (irRed,       "Cabinet 2",           "Cabinets",   0xffe25a5a)                    \
     X (irPurple,    "Cabinet 3",           "Cabinets",   0xff6f7ceb)                    \
     X (irGold,      "Cabinet 4",           "Cabinets",   0xffe0b64a)                    \
                                                                                         \
-    X (blendCurve,  "Blend of the four",   "Curves",     0xfff9fbff)                    \
-    X (outputCurve, "What comes out",      "Curves",     0xff888791)                    \
+    X (blendCurve,  "Blend of the four",   "Curves",     0xfff5f5f5)                    \
+    X (outputCurve, "What comes out",      "Curves",     0xff737373)                    \
                                                                                         \
-    X (stripButton, "Button on a strip",   "Strips",     0xff37364a)                    \
-                                                                                        \
-    X (solo,        "Solo",                "Slot state", 0xffcdc292)                    \
-    X (mute,        "Mute",                "Slot state", 0xffcd9292)                    \
-    X (phase,       "Polarity",            "Slot state", 0xff6c8b77)                    \
-    X (onPill,      "Ink on a lit pill",   "Slot state", 0xff17151a)                    \
-                                                                                        \
-    X (tabActive,   "Tab in front",        "Panel work", 0xff312441)                    \
-    X (tabInactive, "Tab behind",          "Panel work", 0xff3b334b)                    \
-    X (discard,     "Discard",             "Panel work", 0xff6d2d2e)                    \
-    X (blendHandle, "Blend handle",        "Panel work", 0xff6a449a)                    \
-    X (ultra,       "Top resolution",      "Panel work", 0xff86c99a)
+    X (solo,        "Solo",                "Slot state", 0xffe3d27a)                    \
+    X (mute,        "Mute",                "Slot state", 0xffe08a8a)                    \
+    X (phase,       "Polarity",            "Slot state", 0xff8fc4a0)                    \
+    X (discard,     "Discard",             "Slot state", 0xffd9534f)                    \
+    X (ultra,       "Top resolution",      "Slot state", 0xff86c99a)
+
+/** LEAN's values for the house's shared roles, so the kit's drawing wears the page's greys. */
+#define CELINE_PLUGIN_SHARED_ROLE_VALUES(X) CELINE_LEAN_SHARED_ROLE_VALUES (X)

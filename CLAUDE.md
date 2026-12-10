@@ -16,19 +16,25 @@ XY pad blends the four, a cabinet at each corner. Above the strips, one graph dr
 once — as frequency responses or as waveforms — each in its own colour, which is what
 makes the four comparable and what makes alignment possible at all.
 
-The layout came from a Figma export, which is no longer in the tree. Render the window
-and look at it — see "Verifying UI work", which is the only check there is now.
+The window is drawn in **LEAN**, the look it shares with AURA and PHONICS (CelineUI/Lean).
+Render the window and look at it — see "Verifying UI work", which is the only check there is now.
 
-SPACE and AURA are two sibling plugins on the same kit. Their source is not vendored
+AURA and PHONICS are the two sibling plugins in the same look. Their source is not vendored
 here either, so where the code cites one it is stating a house decision, not pointing at
 something to go and read.
 
-**Where the Figma and the house disagree, the house wins.** The toolbar is the kit's
-45px band rather than the mockup's 84, the front tab is the accent at a fifth strength
-rather than the mockup's brown, the horizontal sliders are AURA's dimensions, and the
-output trim sits in AURA's column on the right. These plugins are used one after the
-other on the same signal; a control that is the same control should not be in a
-different place, or a different size, in each.
+**Where GALLERY and its siblings would differ, the siblings win.** The toolbar is LEAN's
+masthead with AURA's and PHONICS's controls in their places -- EXPORT IR, the output trim,
+bypass and settings, right to left from the edge; the page is PHONICS's, ten pixels in
+under the toolbar with a rule between its halves; a section is titled in heavy spaced
+capitals, a mode switch is a breadcrumb at the end of its title row, a value is a field you
+drag, and the cabinets are a table under the graph, a row each, as PHONICS lists its
+microphones -- the slot's colour as a bar at the head of its row, and a chain drawn as
+those bars running into each other. A slot with nothing in it has no row: the empty ones are one dashed
+outline under the loaded rows (`ui/CabinetDropZone`), which a file is dropped on or clicked to
+load into the first empty slot, and which says so when nothing at all is loaded. These
+plugins are used one after the other on the same signal; a control that is the same control
+should not be in a different place, or a different size, or a different shape, in each.
 
 **With nothing loaded the plugin passes audio through untouched.** It replaces the
 signal with what comes out of the cabinets, so an empty set of them is arithmetically
@@ -90,7 +96,8 @@ runs tests and benchmarks together.
 - `source/ui/` — GALLERY's own interface, and `PluginLookAndFeel`, the seam the house kit
   is extended through (the kit itself is in `modules/CelineUI`; see "The house kit"):
   `IrStripControl`, `BlendPad`, `RoutingSelector`, `AnalyserGraph`, `MultiSpectrumDisplay`,
-  `MultiWaveformDisplay`, `CutRangeSlider`, `TabHeader`, `LetterToggleButton`,
+  `MultiWaveformDisplay`, `CutRangeSlider`, `RoutingSelector`, `CabinetDropZone`, `Lean.h` (LEAN brought into
+  `Ui`),
   `LibraryPanel`, `PlotGeometry`, and `AnalyserFeed` — which is not a component at all
   but everything the graph draws, gathered and handed to it
 - `tests/` — Catch2. `tests/dsp/` for the engine, `tests/processor/` for the plugin as
@@ -380,7 +387,7 @@ The shape of it, in four files:
   function-local static: a palette at namespace scope could be read by a look and feel
   constructed before it.
 - **`CelineUI/Theme.h`** — the accessors, each a lookup, each documented with what it is *for*.
-- **`CelineUI/Vitalo/ThemePanel.h/.cpp`** — the editor. Live: a colour changed there reaches the
+- **`CelineUI/Lean/Windows.h/.cpp`** (`ThemePage`) — the editor. Live: a colour changed there reaches the
   window behind it on the next repaint, so there is no Apply to forget.
 
 **Renaming a role breaks every theme anybody has saved**, because the identifier is the
@@ -417,14 +424,15 @@ does both in its `changeListenerCallback`.
 ## The house kit
 
 The shared interface — the theming engine, `LookAndFeelBase`, `Fonts`, `EmbeddedAssets`, and
-this plugin's look, **VITALO** (`CelineUI/Vitalo`, namespace `Celine::Vitalo`, linked as
-`CelineUIVitalo`: `AboutPanel`, `ThemePanel`, `IconButton`, `KnobControl`, `FaderControl`,
-`SegmentedControl`) — is not in this repository. It is **CelineUI**
+this plugin's look, **LEAN** (`CelineUI/Lean`, namespace `Celine::Lean`, brought into `Ui`
+by `source/ui/Lean.h`, linked as `CelineUILean`: `Toggle`, `ParameterBox`, `Crumbs`,
+`OutputFader`, `PaintedButton`, the windows, `LeanLookAndFeel`, the `ph*` greys) — is not in this repository. It is **CelineUI**
 (github.com/Celine-audio/CelineUI), a submodule at `modules/CelineUI` shared by Céline, GALLERY,
-AURA and PHONICS (those two wear the other look, LEAN), and it is included by repository:
-`#include <CelineUI/Theme.h>`, `#include <CelineUI/Vitalo/IconButton.h>`. Its README lists what each plugin has to provide —
+AURA and PHONICS (Céline wears the other look, VITALO), and it is included by repository:
+`#include <CelineUI/Theme.h>`, `#include <CelineUI/Lean/Controls.h>`. Its README lists what each plugin has to provide —
 `source/ProductInfo.h`, `source/PluginThemeRoles.h`, `source/PluginTheme.h`,
-`source/ui/PluginLookAndFeel.h`, and the fonts and marks in `assets/` — and the rules
+`source/ui/PluginLookAndFeel.h`, `source/PluginHouseOverrides.h` (LEAN's square corners and
+Inter), and the fonts and marks in `assets/` (Inter among them) — and the rules
 the kit relies on.
 
 - **Don't edit the kit inside `modules/CelineUI`.** A submodule checks out a commit,
@@ -463,8 +471,8 @@ force. Two consequences, both of which are silent when broken:
 
 **A slot's colour is its name.** `Theme::irSlot(index)` gives teal, red, purple, gold
 for slots 0 to 3, and anything drawn for a slot wears it: its traces on both graphs,
-its knob rings, its cut band, the rule along the top of its strip. The three state
-pills — `Theme::solo()`, `mute()`, `phase()` — deliberately do *not*: solo means the
+its cut band, the rule along the top of its strip, its dots in the routing pictures. The
+three state switches — `Theme::solo()`, `mute()`, `phase()` — deliberately do *not*: solo means the
 same thing on all four cabinets, and colouring it by slot would say the opposite.
 
 Note that `Theme::teal()` is a lavender despite its name, inherited from the kit. It is
@@ -585,7 +593,7 @@ detail somebody is reading the cabinet for. The live output trace *is* smoothed
 
 `LibraryPanel` is a browser, not a managed library: it holds no files, copies nothing,
 and lists whatever is in the folder it was pointed at, read fresh each time. A row is
-dragged onto a strip to load it, which is what it exists for — through the Load button,
+dragged onto a cabinet's row, or onto the empty outline under them, to load it, which is what it exists for — through the Load button,
 trying the next cabinet is a file dialog per slot, four times over, in the same folder
 each time.
 
@@ -626,7 +634,7 @@ what the plugin gives an impulse, sample for sample.
 
 ## Update checks
 
-The house's, in the kit's core (`CelineUI/UpdateCheck.h`, and `UpdatePrompts.h` for the two questions, which the editor holds as `updates` with `Celine::Vitalo::skin`, polls from its timer and puts in the settings menu). The same in every plugin. It asks GitHub's `releases/latest` whether a newer GALLERY is out, and it is **off until the user says yes**. The first time a window is on screen the user is asked once, and closing the question counts as a no. **Check for updates at launch** in the settings menu changes the answer later. The answer is kept in the per-machine settings file (`Celine::Settings::file()`), and `Settings::useFile` points the check there too, so the tests' redirect covers it. **At most one request per process**: a background thread with a 5 s timeout, never retried. On Linux it goes through curl (`NEEDS_CURL`), because JUCE's own Linux networking speaks only http. Only a strictly newer release is announced (`isNewer`), so a dev build ahead of the latest release never hears about it. The tests never touch the network: a test editor is never shown, so no check starts.
+The house's, in the kit's core (`CelineUI/UpdateCheck.h`, and `UpdatePrompts.h` for the two questions, which the editor holds as `updates` with `Ui::skin`, polls from its timer and puts in the settings menu). The same in every plugin. It asks GitHub's `releases/latest` whether a newer GALLERY is out, and it is **off until the user says yes**. The first time a window is on screen the user is asked once, and closing the question counts as a no. **Check for updates at launch** in the settings menu changes the answer later. The answer is kept in the per-machine settings file (`Celine::Settings::file()`), and `Settings::useFile` points the check there too, so the tests' redirect covers it. **At most one request per process**: a background thread with a 5 s timeout, never retried. On Linux it goes through curl (`NEEDS_CURL`), because JUCE's own Linux networking speaks only http. Only a strictly newer release is announced (`isNewer`), so a dev build ahead of the latest release never hears about it. The tests never touch the network: a test editor is never shown, so no check starts.
 
 ## Installers
 
@@ -645,10 +653,13 @@ renders the window with four cabinets loaded and counts pixels of each slot's hu
 the graph, so a trace that stops being fed fails the build instead of leaving a graph
 that still looks like a graph.
 
-Measure the *plot*, not the graph's bounds, if you add to it. The tab bar behind the
-front tab is `chrome()`, a dark violet of the same hue as slot three — thirty thousand
-pixels of it — so a count that includes it reports a purple trace whatever the plugin
-is doing.
+Measure the *plot*, not the graph's bounds, if you add to it. The switches in the plot's
+corner light in the accent, a violet near slot three's hue, and the heading row above it is
+not a trace at all -- so a count that includes them reports a purple trace whatever the
+plugin is doing.
+
+`tests/EditorRenderTests.cpp` writes the whole window to `gallery-editor.png` in the temp
+folder; open it beside AURA's and PHONICS's own renders when changing the look.
 
 ## Adding dependencies
 

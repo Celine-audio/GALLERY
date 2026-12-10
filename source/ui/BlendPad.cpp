@@ -1,6 +1,6 @@
 #include "BlendPad.h"
 
-#include <CelineUI/Fonts.h>
+#include "Lean.h"
 #include <CelineUI/Theme.h>
 
 using namespace Celine;
@@ -79,12 +79,6 @@ void BlendPad::setRouting (Parameters::Routing newRouting)
     if (! movable())
         hovered = false;
 
-    repaint();
-}
-
-void BlendPad::setAttachedBelowHeader (bool isAttached)
-{
-    attached = isAttached;
     repaint();
 }
 
@@ -193,31 +187,18 @@ void BlendPad::setHovered (bool nowHovered)
     repaint();
 }
 
-//==============================================================================
-juce::Path BlendPad::outline (juce::Rectangle<float> square) const
-{
-    juce::Path rounded;
-    rounded.addRoundedRectangle (square.getX(), square.getY(), square.getWidth(), square.getHeight(),
-                                 Theme::cornerRadius, Theme::cornerRadius,
-                                 ! attached, ! attached, true, true);
-    return rounded;
-}
-
 void BlendPad::paint (juce::Graphics& g)
 {
     const auto square = frame();
-    const auto rounded = outline (square);
 
-    // The graph's own ground, rounded like everything else in the window, so the pad
-    // reads as another window onto the same thing rather than a control panel beside it.
-    g.setColour (Theme::consoleBackground());
-    g.fillPath (rounded);
+    // The well the graph sits in, so the pad reads as another window onto the same
+    // thing rather than a control panel beside it. Square, as everything in LEAN is.
+    g.setColour (Theme::phWell());
+    g.fillRect (square);
 
-    // Clipped to the rounding, so the four washes stop where the frame does instead of
-    // filling its corners back in square.
     {
         juce::Graphics::ScopedSaveState saved (g);
-        g.reduceClipRegion (rounded);
+        g.reduceClipRegion (square.toNearestInt());
 
         drawWash (g, square);
     }
@@ -277,13 +258,74 @@ void BlendPad::drawWash (juce::Graphics& g, juce::Rectangle<float> square) const
 
 void BlendPad::drawAxes (juce::Graphics& g, juce::Rectangle<float> square) const
 {
+    // The pad drawn as the page draws a plot, so it reads as one more instrument face
+    // rather than a coloured square: a grid in quarters in the rule grey, as the graph's;
+    // a cross at each eighth between them, for finer aim; and ruler ticks round the edge,
+    // every sixteenth, longer where a grid line meets it. No numbers on them: a position
+    // here is a share of the blend, not a unit.
+    {
+        const auto at = [&square] (float fx, float fy)
+        {
+            return juce::Point<float> (square.getX() + square.getWidth() * fx, square.getY() + square.getHeight() * fy);
+        };
+
+        g.setColour (Theme::phRule());
+
+        for (const auto f : { 0.25f, 0.75f })
+        {
+            g.fillRect (juce::Rectangle<float> (at (f, 0.0f).x, square.getY(), 1.0f, square.getHeight()));
+            g.fillRect (juce::Rectangle<float> (square.getX(), at (0.0f, f).y, square.getWidth(), 1.0f));
+        }
+
+        g.setColour (Theme::phFaint());
+
+        for (const auto fx : { 0.125f, 0.375f, 0.625f, 0.875f })
+            for (const auto fy : { 0.125f, 0.375f, 0.625f, 0.875f })
+            {
+                const auto c = at (fx, fy);
+                g.fillRect (juce::Rectangle<float> (c.x - 3.0f, c.y, 7.0f, 1.0f));
+                g.fillRect (juce::Rectangle<float> (c.x, c.y - 3.0f, 1.0f, 7.0f));
+            }
+
+        g.setColour (Theme::phLabel());
+
+        for (int i = 1; i < 16; ++i)
+        {
+            const auto f = (float) i / 16.0f;
+            const auto length = i % 4 == 0 ? 8.0f : 4.0f;
+
+            const auto x = at (f, 0.0f).x, y = at (0.0f, f).y;
+
+            g.fillRect (juce::Rectangle<float> (x, square.getY(), 1.0f, length));
+            g.fillRect (juce::Rectangle<float> (x, square.getBottom() - length, 1.0f, length));
+            g.fillRect (juce::Rectangle<float> (square.getX(), y, length, 1.0f));
+            g.fillRect (juce::Rectangle<float> (square.getRight() - length, y, length, 1.0f));
+        }
+
+        // Each corner's cabinet, by number and in its colour, as PHONICS numbers its
+        // speakers: the wash alone said which corner was which only once a cabinet was in it.
+        // Dimmed while that slot is empty, so the corner reads as a place, not as a cabinet.
+        const auto font = Ui::mono (7.0f);
+        const auto inner = square.reduced (12.0f, 9.0f);
+
+        for (int slot = 0; slot < ParamID::numSlots; ++slot)
+        {
+            const auto right = (slot % 2) == 1, bottom = slot >= 2;
+            const auto row = bottom ? inner.withTop (inner.getBottom() - 12.0f) : inner.withHeight (12.0f);
+
+            Ui::text (g, juce::String (slot + 1).paddedLeft ('0', 2), row, font,
+                      Theme::irSlot (slot).withMultipliedAlpha (loaded[(size_t) slot] ? 1.0f : 0.45f),
+                      right ? juce::Justification::centredRight : juce::Justification::centredLeft);
+        }
+    }
+
     // The centre lines, which are what make "in the middle" a place you can aim at
-    // rather than a guess. Inset from the rounding so neither runs into a corner. With
+    // rather than a guess. Inset so neither runs into the edge ticks. With
     // two chains the vertical one is also the track the dot runs along, so it stays;
     // the horizontal one marks the even blend. In series there is nowhere to aim.
-    const auto inset = Theme::cornerRadius;
+    constexpr auto inset = 12.0f;
 
-    g.setColour (Theme::grid().withAlpha (0.4f));
+    g.setColour (Theme::phTrack());
 
     if (movable())
     {
@@ -293,8 +335,8 @@ void BlendPad::drawAxes (juce::Graphics& g, juce::Rectangle<float> square) const
                             square.getY() + inset, square.getBottom() - inset);
     }
 
-    g.setColour (Theme::line().withAlpha (0.18f));
-    g.strokePath (outline (square.reduced (0.5f)), juce::PathStrokeType (1.0f));
+    g.setColour (Theme::phRule());
+    g.drawRect (square, 1.0f);
 }
 
 void BlendPad::drawHandle (juce::Graphics& g) const
@@ -304,10 +346,10 @@ void BlendPad::drawHandle (juce::Graphics& g) const
     const auto radius = live ? handleRadius + 1.5f : handleRadius;
     const auto bounds = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre);
 
-    g.setColour (Theme::background());
+    g.setColour (Theme::phWell());
     g.fillEllipse (bounds);
 
-    g.setColour (live ? Theme::blendHandle().brighter (0.25f) : Theme::blendHandle());
+    g.setColour (live ? Theme::accent() : Theme::phInk());
     g.drawEllipse (bounds, 2.0f);
 }
 

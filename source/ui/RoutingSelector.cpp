@@ -1,17 +1,18 @@
 #include "RoutingSelector.h"
 
-#include <CelineUI/Fonts.h>
-#include <CelineUI/LookAndFeelBase.h>
+#include "Lean.h"
+
 #include <CelineUI/Theme.h>
 
 using namespace Celine;
 
 namespace
 {
-    constexpr int gap = 8;
+    /** Between two choices: LEAN's cell, so the three read as one row of fields. */
+    constexpr int gap = Ui::Space::cell;
 
-    /** The library header's buttons, so the two headers in one column match. */
-    constexpr int buttonHeight = 28;
+    /** A row tall, as every field on the page is. */
+    constexpr int buttonHeight = Ui::Space::row;
 
     /** Wide enough for a line of four dots to read as four, rather than as a dashed
         line, at the size the window opens at. */
@@ -44,33 +45,25 @@ public:
     {
         setTooltip (describe (routing));
         setWantsKeyboardFocus (false);
+        setMouseClickGrabsKeyboardFocus (false);
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
-        const auto bounds = getLocalBounds().toFloat().reduced (Theme::borderWidth * 0.5f);
+        const auto bounds = getLocalBounds().toFloat();
         const auto on = getToggleState();
 
-        // Lit as the graph's front tab is lit -- the accent at a fifth -- rather than in
-        // the accent itself: four cabinet colours on a full purple ground lose the
-        // purple one, which is the one thing a picture made of colours cannot afford.
-        //
-        // Unlit, the house button: these stand in a header beside the library's, whose
-        // buttons wear it.
-        auto fill = on ? Theme::tabActive() : Theme::button();
-
-        g.setColour (Theme::underPointer (fill, highlighted, down));
-        g.fillRoundedRectangle (bounds, Theme::cornerRadius);
-
-        if (on)
-        {
-            g.setColour (Theme::accent());
-            g.drawRoundedRectangle (bounds.reduced (0.5f), Theme::cornerRadius, Theme::borderWidth);
-        }
+        // A field like every choice on the page, its rule the accent while it is the
+        // wiring in force. Not filled with the accent, as a segment is: four cabinet
+        // colours on a full accent ground lose whichever is nearest it, which is the one
+        // thing a picture made of colours cannot afford.
+        Ui::drawField (g, bounds, highlighted, on);
 
         // Faded rather than greyed when not chosen: the colours are what tell the three
         // apart, so they stay -- only quieter than the one in force.
-        drawWiring (g, routing, bounds.reduced (8.0f, 5.0f), on || highlighted ? 1.0f : 0.55f);
+        drawWiring (g, routing, bounds.reduced (7.0f, 5.0f), on || highlighted ? 1.0f : 0.5f);
+
+        juce::ignoreUnused (down);
     }
 
     const Parameters::Routing routing;
@@ -79,16 +72,6 @@ public:
 //==============================================================================
 RoutingSelector::RoutingSelector (juce::RangedAudioParameter& routingParameter)
 {
-    title.setText ("ROUTING", juce::dontSendNotification);
-
-    // The library's title face, letter for letter, for the same reason it is set
-    // there: this sits in the same column as that header, and the two are one family.
-    title.getProperties().set (keepFontProperty, true);
-    title.setFont (Fonts::logo (juce::jmin (24.0f, (float) Theme::tabBarHeight * 0.36f)));
-    title.setJustificationType (juce::Justification::centredLeft);
-    title.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (title);
-
     for (size_t index = 0; index < choices.size(); ++index)
     {
         const auto routing = (Parameters::Routing) index;
@@ -109,13 +92,6 @@ RoutingSelector::RoutingSelector (juce::RangedAudioParameter& routingParameter)
         [this] (float value) { select (Parameters::routingForChoice (juce::roundToInt (value))); });
 
     attachment->sendInitialUpdate();
-
-    lookAndFeelChanged();
-}
-
-void RoutingSelector::lookAndFeelChanged()
-{
-    title.setColour (juce::Label::textColourId, Theme::text());
 }
 
 RoutingSelector::~RoutingSelector() = default;
@@ -148,15 +124,14 @@ void RoutingSelector::drawWiring (juce::Graphics& g, Parameters::Routing routing
 
     // As big as the tightest direction allows and no bigger: four dots along a line
     // that touch read as one bar, and four lines whose dots touch read as one column.
-    const auto radius = juce::jmin (3.0f, rowHeight * 0.42f, spacing * 0.3f);
-    const auto stroke = 1.0f;
+    const auto radius = juce::jmin (2.5f, rowHeight * 0.42f, spacing * 0.3f);
 
     for (int chain = 0; chain < chains; ++chain)
     {
         const auto y = area.getY() + rowHeight * ((float) chain + 0.5f);
 
-        g.setColour (Theme::textDim().withMultipliedAlpha (alpha * 0.8f));
-        g.drawLine (area.getX(), y, area.getRight(), y, stroke);
+        g.setColour (Theme::phLabel().withMultipliedAlpha (alpha));
+        g.drawLine (area.getX(), y, area.getRight(), y, 1.0f);
 
         for (int step = 0; step < perChain; ++step)
         {
@@ -172,34 +147,30 @@ void RoutingSelector::drawWiring (juce::Graphics& g, Parameters::Routing routing
 //==============================================================================
 void RoutingSelector::paint (juce::Graphics& g)
 {
-    // The band the library's title sits in, rounded at the top only: the pad hangs off
-    // the bottom of it, and the two are one panel.
-    const auto full = getLocalBounds().toFloat();
+    // The blend's heading: its name over a rule, as every section on the page is headed,
+    // with the wiring on the same line. The pad hangs from the rule, and the two are one
+    // section: how the cabinets are wired, then how much of each wiring is heard.
+    const auto band = getLocalBounds().toFloat();
 
-    juce::Path band;
-    band.addRoundedRectangle (full.getX(), full.getY(), full.getWidth(), full.getHeight(),
-                              Theme::cornerRadius, Theme::cornerRadius, true, true, false, false);
+    Ui::textOnCaps (g, "BLEND", band.withTrimmedBottom (Ui::Space::cell), Ui::spaced (Ui::heavy (11.0f), 2.0f),
+                    Theme::phInk());
 
-    g.setColour (Theme::tabInactive());
-    g.fillPath (band);
+    g.setColour (Theme::phRule());
+    g.fillRect (band.withTop (band.getBottom() - 1.0f));
 }
 
 void RoutingSelector::resized()
 {
-    auto header = getLocalBounds().reduced (gap + 2, 0);
-    auto row = header.withSizeKeepingCentre (header.getWidth(), buttonHeight);
+    // Right to left, so the three keep their pitch whatever the column's width, standing
+    // on the rule's line a cell above it.
+    auto row = getLocalBounds().withTrimmedBottom (Ui::Space::cell);
+    row = row.withSizeKeepingCentre (row.getWidth(), buttonHeight);
 
-    // Right to left, so the three keep their pitch whatever the column's width, and the
-    // title takes what is left -- measured, as the library's is, because the display
-    // face is a good deal wider than the body one.
     for (auto index = (int) choices.size() - 1; index >= 0; --index)
     {
         choices[(size_t) index]->setBounds (row.removeFromRight (buttonWidth));
 
         if (index > 0)
-            row.removeFromRight (gap - 3);
+            row.removeFromRight (gap);
     }
-
-    const auto needed = juce::GlyphArrangement::getStringWidthInt (title.getFont(), title.getText()) + 6;
-    title.setBounds (header.removeFromLeft (juce::jmin (needed, row.getWidth())));
 }

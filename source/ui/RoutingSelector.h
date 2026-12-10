@@ -23,9 +23,9 @@ namespace Celine
         parallel; one line of four is series; and the colours say which cabinet is
         where without a number on any of them.
 
-        The header of the panel the blend pad sits in, in the band the library's title
-        sits in, because the two answer one question between them: how the cabinets
-        are wired, and how much of each wiring is heard.
+        The heading of the section the blend pad sits in -- BLEND over a rule, the three
+        choices on the same line -- because the two answer one question between them:
+        how the cabinets are wired, and how much of each wiring is heard.
     */
     class RoutingSelector : public juce::Component
     {
@@ -41,10 +41,6 @@ namespace Celine
         void paint (juce::Graphics&) override;
         void resized() override;
 
-        /** The title is a Label, which is told its colour rather than asking -- so a
-            theme change has to tell it again. */
-        void lookAndFeelChanged() override;
-
         /** Called when the routing moves, from here or from a host -- the pad and the
             strips' connectors are drawn from it. */
         std::function<void (Parameters::Routing)> onChanged;
@@ -56,7 +52,6 @@ namespace Celine
 
         void select (Parameters::Routing);
 
-        juce::Label title;
         std::array<std::unique_ptr<Choice>, Parameters::routingNames.size()> choices;
 
         Parameters::Routing current = Parameters::Routing::parallel;
