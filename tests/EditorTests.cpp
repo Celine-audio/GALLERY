@@ -208,7 +208,7 @@ TEST_CASE ("Every loaded cabinet is drawn, in its own colour", "[ui][graph]")
         // Both tabs, because the two displays are fed by separate code paths and
         // either can stop drawing without the other noticing.
         loaded.graph().setView (view == 0 ? Celine::AnalyserGraph::View::spectrum
-                                          : Celine::AnalyserGraph::View::curve);
+                                          : Celine::AnalyserGraph::View::waveform);
 
         loaded.pump();
 

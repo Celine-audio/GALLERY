@@ -486,7 +486,7 @@ void PluginEditor::setBlend (float x, float y)
     // is far more than one mouse event's worth of work. macOS hides it by coalescing
     // moves; Windows delivers every one, so the message queue backed up and the pad
     // only caught up when the pointer stopped -- and only under the spectrum, because
-    // the curve view merely re-summarises what is already computed.
+    // the waveform view merely re-summarises what is already computed.
     //
     // The timer picks it up within a frame anyway: the blend is in the feed's signature,
     // so hasChanged() is true on the next tick. The dot itself never waited on any of

@@ -14,8 +14,8 @@ namespace
 //==============================================================================
 AnalyserGraph::AnalyserGraph()
 {
-    views.setItems ({ "SPECTRUM", "CURVE" });
-    views.onSelect = [this] (int index) { setView (index == 0 ? View::spectrum : View::curve); };
+    views.setItems ({ "SPECTRUM", "WAVEFORM" });
+    views.onSelect = [this] (int index) { setView (index == 0 ? View::spectrum : View::waveform); };
     addAndMakeVisible (views);
 
     addAndMakeVisible (spectrum);

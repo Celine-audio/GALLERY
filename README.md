@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img alt="GALLERY's editor with four cabinets loaded: the library on the left listing a folder of 4x12 captures, the blend pad below it, the four spectra drawn in teal, red, purple and gold over their combined blend in white, and a row per cabinet underneath with switches, file, resolution, alignment, pan and cuts." src="docs/screenshots/interface.png" width="900">
+  <img alt="GALLERY blending four cabinets on the XY pad, adjusting cuts, and aligning impulse responses in the waveform view." src="docs/screenshots/interface.gif" width="900">
 </p>
 
 ## How it works

@@ -31,7 +31,7 @@ namespace Celine
     public:
         AnalyserGraph();
 
-        enum class View { spectrum, curve };
+        enum class View { spectrum, waveform };
 
         View getView() const noexcept { return view; }
 
