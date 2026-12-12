@@ -12,7 +12,7 @@
 
 <p align="center">
   <b>Four-cabinet impulse response loader.</b><br>
-  Load four cabinets, blend them on one pad, and see them side by side.
+  Load up to four cabinets, blend them on one pad, and compare them side by side.
 </p>
 
 <p align="center">
@@ -28,27 +28,22 @@
 </p>
 
 <p align="center">
-  <img alt="GALLERY's editor with four cabinets loaded: the library on the left listing a folder of 4x12 captures, the blend pad under it, the four spectra drawn in teal, red, purple and gold over their blend in white, and a row per cabinet underneath with its switches, file, resolution, alignment, pan and cuts." src="docs/screenshots/interface.png" width="900">
+  <img alt="GALLERY's editor with four cabinets loaded: the library on the left listing a folder of 4x12 captures, the blend pad below it, the four spectra drawn in teal, red, purple and gold over their combined blend in white, and a row per cabinet underneath with switches, file, resolution, alignment, pan and cuts." src="docs/screenshots/interface.png" width="900">
 </p>
 
 ## How it works
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img src="docs/readme/load.svg" width="40" alt=""><br>
       <b>1 · Load</b><br>
-      <sub>Drag up to four cabinet captures from the library, or drop them from your desktop.</sub>
+      <sub>Drag up to four captures from the library, or drop files from your desktop.</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img src="docs/readme/blend.svg" width="40" alt=""><br>
       <b>2 · Blend</b><br>
-      <sub>One pad with a cabinet in each corner. Move the dot and the four always sum to the same level.</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/readme/align.svg" width="40" alt=""><br>
-      <b>3 · Align</b><br>
-      <sub>Line the captures up in time on the waveform view, down to a fraction of a sample.</sub>
+      <sub>Align, blend, and pan up to four cabinets on one XY pad, always summing to unity.</sub>
     </td>
   </tr>
 </table>
@@ -56,16 +51,16 @@
 ## Features
 
 <table>
-  <tr><td><img src="docs/readme/library.svg" width="22" alt=""></td><td><b>Library</b></td><td>Point it at your folder of captures once. It lists every subfolder, searches all of them, and is remembered across sessions.</td></tr>
-  <tr><td><img src="docs/readme/routing.svg" width="22" alt=""></td><td><b>Routing</b></td><td>Four cabinets in parallel, two chains of two, or all four in series.</td></tr>
-  <tr><td><img src="docs/readme/eq.svg" width="22" alt=""></td><td><b>Cuts</b></td><td>A low and a high cut per cabinet, at 6 to 24 dB per octave, drawn on the spectrum as you move them.</td></tr>
-  <tr><td><img src="docs/readme/resolution.svg" width="22" alt=""></td><td><b>Resolution</b></td><td>Normal, High or Ultra per cabinet, for captures that carry a room as well as a speaker.</td></tr>
-  <tr><td><img src="docs/readme/export.svg" width="22" alt=""></td><td><b>Export</b></td><td>Render the blend, cuts and alignment included, as one stereo impulse response for any other loader.</td></tr>
-  <tr><td><img src="docs/readme/passthrough.svg" width="22" alt=""></td><td><b>Safe when empty</b></td><td>With nothing loaded GALLERY passes audio through untouched, so inserting it never mutes a track.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/library.svg" width="24" height="24" alt=""></td><td><b>Library</b></td><td>Point it at your capture folder once. It lists every subfolder, searches all of them, and remembers the folder between sessions.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/routing.svg" width="24" height="24" alt=""></td><td><b>Routing</b></td><td>Four cabinets in parallel, two parallel chains of two, or all four in series.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/eq.svg" width="24" height="24" alt=""></td><td><b>Cuts</b></td><td>Per-cabinet low and high cuts (6 to 24 dB/oct).</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/resolution.svg" width="24" height="24" alt=""></td><td><b>Resolution</b></td><td>Normal (2048 samples, 43 ms), High (8192 samples, 171 ms), or Ultra (54000 samples, 1.125 s) at 48 kHz, per cabinet.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/export.svg" width="24" height="24" alt=""></td><td><b>Export</b></td><td>Render the active blend with routing, cuts, pan, and alignment as a 24-bit WAV impulse response.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/passthrough.svg" width="24" height="24" alt=""></td><td><b>Safe when empty</b></td><td>Passes audio through untouched when no captures are loaded, so inserting it never mutes a track.</td></tr>
 </table>
 
-Every capture is levelled so its loudest frequency sits at unity, so swapping one cabinet for another
-changes the tone and not the level. Stereo captures ask which channel to use.
+Every capture is level-matched so its loudest frequency sits at unity, letting you audition
+cabinets for tone rather than loudness. Stereo captures prompt you to pick a channel.
 
 ## Install
 
@@ -75,8 +70,8 @@ changes the tone and not the level. Stereo captures ask which channel to use.
 | **Windows** | VST3 · CLAP · LV2 |
 | **Linux** | VST3 · CLAP · LV2 |
 
-On macOS, open the `.dmg` and drag each format onto the folder beside it. On Windows, run the
-`-Setup.exe` installer. The `.zip` files hold the same plugins for installing by hand.
+On macOS, open the `.dmg` and drag each format onto the corresponding folder. On Windows, run the
+`-Setup.exe` installer. The `.zip` files contain the individual files for installing by hand.
 
 > [!NOTE]
 > The builds are not code-signed, so Gatekeeper and SmartScreen will warn on first run.
@@ -135,14 +130,14 @@ GALLERY is free software under the [GNU AGPL v3](COPYING), inherited from JUCE's
 The full notices are in [`LICENSE`](LICENSE) and [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES),
 and in the plugin under **Settings → About**.
 
-Using it costs nothing and obliges nothing: the audio you record and the blends you export
+Using it costs nothing and obliges nothing. The audio you record and the blends you export
 are yours. You may fork and modify it, provided you do so under the AGPLv3.
 
 Provided as-is, without warranty of any kind. No liability can be claimed for any harm or
 damage caused by its use.
 
 **AI disclosure.** GALLERY contains no AI. AI assistants were used alongside the authors
-during development; GALLERY remains the authors' work.
+during development. GALLERY remains the authors' work.
 
 <details>
 <summary><b>Credits</b></summary>
