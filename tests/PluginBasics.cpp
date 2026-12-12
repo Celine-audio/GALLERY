@@ -107,6 +107,18 @@ TEST_CASE ("No parameter ID is used twice", "[parameters]")
 TEST_CASE ("Processing a block leaves the signal finite", "[audio]")
 {
     PluginProcessor plugin;
+
+    // Unprepared and zero-sample blocks must return cleanly without touching unprepared DSP.
+    {
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> unprepared (2, 64);
+        fillWithNoise (unprepared, 2);
+        plugin.processBlock (unprepared, midi);
+
+        juce::AudioBuffer<float> empty (2, 0);
+        plugin.processBlock (empty, midi);
+    }
+
     plugin.prepareToPlay (sampleRate, blockSize);
 
     juce::AudioBuffer<float> buffer (2, blockSize);

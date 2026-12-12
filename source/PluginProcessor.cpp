@@ -216,6 +216,10 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     juce::ScopedNoDenormals noDenormals;
 
     const auto numSamples = buffer.getNumSamples();
+
+    if (numSamples <= 0)
+        return;
+
     const auto numChannels = juce::jmin (buffer.getNumChannels(), scratch.getNumChannels());
 
     // An output channel with no input behind it holds whatever the host last left there.
@@ -230,7 +234,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (! usable)
     {
-        applyOutputGain (buffer, bypassed ? 0.0f : outputGainParameter->load());
+        if (scratch.getNumChannels() > 0)
+            applyOutputGain (buffer, bypassed ? 0.0f : outputGainParameter->load());
+
         measureOutput (buffer, juce::jmax (0, numChannels), numSamples);
         return;
     }
@@ -769,7 +775,8 @@ double PluginProcessor::longestResolutionSeconds() const
         for (auto slot = start; slot <= end; ++slot)
             if (isSlotLoaded (slot))
                 chain += Parameters::responseSeconds (
-                    (int) slotParameters[(size_t) slot].resolution->load());
+                             (int) slotParameters[(size_t) slot].resolution->load())
+                       + (double) slotParameters[(size_t) slot].align->load() * 0.001;
 
         longest = juce::jmax (longest, chain);
         start = end + 1;
@@ -803,10 +810,11 @@ bool PluginProcessor::renderBlend (juce::AudioBuffer<float>& destination)
     }
 
     // Neither belongs in the file -- see the note on the declaration.
-    for (const auto& setting : { std::pair { ParamID::bypass, 0.0f },
-                                 std::pair { ParamID::outputGain, 0.5f } })
-        if (auto* parameter = render.getAPVTS().getParameter (setting.first))
-            parameter->setValueNotifyingHost (setting.second);
+    if (auto* parameter = render.getAPVTS().getParameter (ParamID::bypass))
+        parameter->setValueNotifyingHost (0.0f);
+
+    if (auto* parameter = render.getAPVTS().getParameter (ParamID::outputGain))
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (0.0f));
 
     juce::AudioBuffer<float> buffer (2, block);
     juce::MidiBuffer midi;

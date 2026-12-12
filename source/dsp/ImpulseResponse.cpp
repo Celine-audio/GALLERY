@@ -39,7 +39,7 @@ juce::Result ImpulseResponse::loadFrom (const juce::File& fileToLoad, Side which
         return juce::Result::fail ("Not an audio file this build can read: "
                                    + fileToLoad.getFileName());
 
-    if (reader->lengthInSamples <= 0)
+    if (reader->lengthInSamples <= 0 || reader->numChannels == 0)
         return juce::Result::fail ("That file holds no audio.");
 
     if (reader->sampleRate <= 0.0)
