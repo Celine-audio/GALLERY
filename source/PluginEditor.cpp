@@ -511,7 +511,7 @@ void PluginEditor::paint (juce::Graphics& g)
     g.fillAll (Theme::phWindow());
 
     // LEAN's masthead: a rule under the band, whose it is, a hairline, what it is.
-    Ui::drawMasthead (g, (float) getWidth(), (float) toolbarHeight, logo.get());
+    Ui::drawMasthead (g, (float) getWidth(), (float) toolbarHeight, logo.get(), "GALLERY 2");
 
     // The page, a step lighter than the window round it, and the rule between its halves.
     g.setColour (Theme::phPage());
