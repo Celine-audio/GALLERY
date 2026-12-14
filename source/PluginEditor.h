@@ -37,14 +37,27 @@ public:
     ~PluginEditor() override;
 
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
+    static constexpr int designWidth = 1400, designHeight = 667;
+
 private:
+    struct Canvas : juce::Component
+    {
+        std::function<void (juce::Graphics&)> painter;
+        std::function<void (juce::Graphics&)> overChildrenPainter;
+
+        void paint (juce::Graphics& g) override { if (painter) painter (g); }
+        void paintOverChildren (juce::Graphics& g) override { if (overChildrenPainter) overChildrenPainter (g); }
+    };
+
     //==============================================================================
     void buildToolbar();
     void buildContent();
+    void layOutDesign();
     void layOutContent (juce::Rectangle<int> area);
+    void paintCanvas (juce::Graphics&);
+    void paintCanvasOverChildren (juce::Graphics&);
 
     /** The cabinet table's headings, over the rows: painted here because they belong to
         the four rows together, not to any one of them. */
@@ -84,6 +97,9 @@ private:
     // Every control in the window has a tooltip and none of them can show one without
     // this: JUCE needs a window to draw them in, and there is no default.
     juce::TooltipWindow tooltips { this, 600 };
+
+    /** Laid out once at designWidth x designHeight and scaled proportionally with the window. */
+    Canvas canvas;
 
     // The toolbar, AURA's and PHONICS's: EXPORT IR in words, the output trim, and two
     // square icon buttons -- bypass, which fills with the danger red while bypassed, and

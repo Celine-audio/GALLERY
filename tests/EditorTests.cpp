@@ -24,6 +24,16 @@
 
 namespace
 {
+    /** The editor's UI lives on a single scaled Canvas child (matching PHONICS). */
+    juce::Component& contentOf (juce::Component& editor)
+    {
+        for (auto* child : editor.getChildren())
+            if (child->getNumChildComponents() > 0 && dynamic_cast<juce::TooltipWindow*> (child) == nullptr)
+                return *child;
+
+        return editor;
+    }
+
     juce::File writeCabinet (const juce::File& directory, const juce::String& name,
                              float brightness, int lengthSamples, int preDelay)
     {
@@ -153,7 +163,7 @@ namespace
 
         Celine::AnalyserGraph& graph() const
         {
-            for (auto* child : editor->getChildren())
+            for (auto* child : contentOf (*editor).getChildren())
                 if (auto* found = dynamic_cast<Celine::AnalyserGraph*> (child))
                     return *found;
 
@@ -273,7 +283,7 @@ TEST_CASE ("The four cabinet rows run the graph's width, one under another", "[u
     std::vector<juce::Rectangle<int>> rows;
     juce::Rectangle<int> graph;
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
     {
         if (auto* strip = dynamic_cast<Celine::IrStripControl*> (child))
             rows.push_back (strip->getBounds());
@@ -307,7 +317,7 @@ TEST_CASE ("The blend pad is square", "[ui][layout]")
 
     juce::Rectangle<int> pad;
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
         if (auto* found = dynamic_cast<Celine::BlendPad*> (child))
             pad = found->getBounds();
 
@@ -326,7 +336,7 @@ TEST_CASE ("The library and the pad share one column", "[ui][layout]")
 
     juce::Rectangle<int> panel, pad;
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
     {
         if (auto* library = dynamic_cast<Celine::LibraryPanel*> (child))
             panel = library->getBounds();
@@ -354,7 +364,7 @@ TEST_CASE ("Nothing in a strip is laid out on top of anything else", "[ui][layou
     loaded.editor->setSize (1240, (int) (1240.0 / 2.1));
     loaded.pump();
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
     {
         auto* strip = dynamic_cast<Celine::IrStripControl*> (child);
 
@@ -427,7 +437,7 @@ TEST_CASE ("The bypass button follows a bypass pressed in the host", "[ui]")
 
     juce::Button* bypass = nullptr;
 
-    for (auto* child : editor->getChildren())
+    for (auto* child : contentOf (*editor).getChildren())
         if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getName() == "Bypass")
             bypass = button;
 
@@ -452,7 +462,7 @@ TEST_CASE ("The routing hangs from the top of the pad, across its width", "[ui][
 
     juce::Rectangle<int> header, pad;
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
     {
         if (auto* found = dynamic_cast<Celine::RoutingSelector*> (child))
             header = found->getBounds();
@@ -475,7 +485,7 @@ TEST_CASE ("The routing buttons set the routing, and follow the host", "[ui][rou
 
     Celine::RoutingSelector* selector = nullptr;
 
-    for (auto* child : loaded.editor->getChildren())
+    for (auto* child : contentOf (*loaded.editor).getChildren())
         if (auto* found = dynamic_cast<Celine::RoutingSelector*> (child))
             selector = found;
 
@@ -516,7 +526,7 @@ TEST_CASE ("Empty slots are one outline under the loaded rows", "[ui][layout]")
     {
         std::pair<Celine::CabinetDropZone*, int> found { nullptr, 0 };
 
-        for (auto* child : editor.getChildren())
+        for (auto* child : contentOf (editor).getChildren())
         {
             if (auto* zone = dynamic_cast<Celine::CabinetDropZone*> (child))
                 found.first = zone;

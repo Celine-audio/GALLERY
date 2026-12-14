@@ -8,17 +8,14 @@ using namespace Celine;
 
 namespace
 {
-    // Locked so the window can only be scaled rather than reproportioned. 1400 across is
-    // what gives a cabinet row room for a capture's whole file name; the rows are what
-    // decide the width now, and the graph takes the height they leave.
-    constexpr float aspectRatio = 2.1f;
+    // Laid out once at 1400 x 667 and scaled as a whole, matching PHONICS.
+    constexpr float aspectRatio = (float) PluginEditor::designWidth / (float) PluginEditor::designHeight;
 
-    constexpr int defaultWidth = 1400;
-    constexpr int defaultHeight = (int) (defaultWidth / aspectRatio);
+    constexpr int defaultWidth = PluginEditor::designWidth;
+    constexpr int defaultHeight = PluginEditor::designHeight;
 
-    // Below this a row's file name has under two hundred pixels, which is a short name
-    // cut in half. Found by rendering the window at the limit and looking at it.
-    constexpr int minimumWidth = 1240;
+    /** Below this the mono readouts stop being legible. */
+    constexpr int minimumWidth = 900;
 
     /** The left column, the library over the blend: a fixed width, as PHONICS's inspector
         is, so the pad stays the size it was designed at and the graph takes the rest. */
@@ -79,15 +76,18 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     const auto storedWidth = (int) state.getProperty ("uiWidth", defaultWidth);
     const auto storedHeight = (int) state.getProperty ("uiHeight", defaultHeight);
 
+    canvas.painter = [this] (juce::Graphics& g) { paintCanvas (g); };
+    canvas.overChildrenPainter = [this] (juce::Graphics& g) { paintCanvasOverChildren (g); };
+    canvas.setSize (designWidth, designHeight);
+    addAndMakeVisible (canvas);
+
     buildToolbar();
     buildContent();
+    layOutDesign();
 
-    // The second flag is the corner grip. With a fixed ratio that is the only handle
-    // that means anything: dragging an edge would have to move the other dimension with
-    // it, which reads as the window fighting the mouse.
     setResizable (true, true);
-    setResizeLimits (minimumWidth, (int) (minimumWidth / aspectRatio),
-                     minimumWidth * 3, (int) (minimumWidth * 3 / aspectRatio));
+    setResizeLimits (minimumWidth, juce::roundToInt ((float) minimumWidth / aspectRatio),
+                     designWidth * 3, designHeight * 3);
 
     if (auto* limits = getConstrainer())
         limits->setFixedAspectRatio ((double) aspectRatio);
@@ -130,7 +130,7 @@ void PluginEditor::buildToolbar()
         };
 
         button.setTooltip (button.getName());
-        addAndMakeVisible (button);
+        canvas.addAndMakeVisible (button);
     };
 
     bypassButton.setClickingTogglesState (true);
@@ -147,9 +147,9 @@ void PluginEditor::buildToolbar()
     exportButton.setWantsKeyboardFocus (false);
     exportButton.setMouseClickGrabsKeyboardFocus (false);
     exportButton.onClick = [this] { exportBlend(); };
-    addAndMakeVisible (exportButton);
+    canvas.addAndMakeVisible (exportButton);
 
-    addAndMakeVisible (outputFader);
+    canvas.addAndMakeVisible (outputFader);
 
     applyColours();
 }
@@ -195,22 +195,22 @@ void PluginEditor::buildContent()
                                                    chosen.getFullPathName(), nullptr);
     };
 
-    addAndMakeVisible (library);
+    canvas.addAndMakeVisible (library);
 
     blendPad.onDragged = [this] (float x, float y) { setBlend (x, y); };
     blendPad.onGesture = [this] (bool starting) { beginBlendGesture (starting); };
-    addAndMakeVisible (blendPad);
+    canvas.addAndMakeVisible (blendPad);
 
     routingSelector.onChanged = [this] (Parameters::Routing routing)
     {
         blendPad.setRouting (routing);
 
         // The connectors between the strips are drawn by this window.
-        repaint();
+        canvas.repaint();
     };
 
     blendPad.setRouting (routingSelector.getRouting());
-    addAndMakeVisible (routingSelector);
+    canvas.addAndMakeVisible (routingSelector);
 
     // A file dropped on the outline, or a click on it, goes to the first empty slot.
     dropZone.onFileDropped = [this] (const juce::File& file)
@@ -225,7 +225,7 @@ void PluginEditor::buildContent()
             strip->chooseFile();
     };
 
-    addChildComponent (dropZone);
+    canvas.addChildComponent (dropZone);
 
     analyser.onViewChanged = [this] { feed.refresh(); };
     analyser.onZoomChanged = [this] { feed.refresh(); };
@@ -239,12 +239,12 @@ void PluginEditor::buildContent()
             analyser.getSpectrum().setOutputSpectrum ({});
     };
 
-    addAndMakeVisible (analyser);
+    canvas.addAndMakeVisible (analyser);
 
     for (int slot = 0; slot < ParamID::numSlots; ++slot)
     {
         auto strip = std::make_unique<IrStripControl> (processorRef, slot);
-        addAndMakeVisible (*strip);
+        canvas.addAndMakeVisible (*strip);
         strips[(size_t) slot] = std::move (strip);
     }
 
@@ -327,7 +327,7 @@ void PluginEditor::layOutRows()
     dropZone.setVisible (shownOccupancy != (1 << ParamID::numSlots) - 1);
     dropZone.setBounds (area);
 
-    repaint();
+    canvas.repaint();
 }
 
 int PluginEditor::occupancy() const
@@ -509,9 +509,14 @@ void PluginEditor::beginBlendGesture (bool starting)
 void PluginEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Theme::phWindow());
+}
+
+void PluginEditor::paintCanvas (juce::Graphics& g)
+{
+    g.fillAll (Theme::phWindow());
 
     // LEAN's masthead: a rule under the band, whose it is, a hairline, what it is.
-    Ui::drawMasthead (g, (float) getWidth(), (float) toolbarHeight, logo.get(), "GALLERY 2");
+    Ui::drawMasthead (g, (float) designWidth, (float) toolbarHeight, logo.get(), "GALLERY 2");
 
     // The page, a step lighter than the window round it, and the rule between its halves.
     g.setColour (Theme::phPage());
@@ -570,7 +575,7 @@ void PluginEditor::paintTableHeadings (juce::Graphics& g)
     }
 }
 
-void PluginEditor::paintOverChildren (juce::Graphics& g)
+void PluginEditor::paintCanvasOverChildren (juce::Graphics& g)
 {
     // Where one cabinet feeds the next, its row's colour bar runs on into the next row's
     // across the gap between them, blending from one colour to the other: the rows joined
@@ -599,6 +604,21 @@ void PluginEditor::paintOverChildren (juce::Graphics& g)
     }
 }
 
+void PluginEditor::layOutDesign()
+{
+    // The toolbar, right to left from the edge: settings, bypass, the trim, and EXPORT IR --
+    // AURA's and PHONICS's places and sizes.
+    settingsButton.setBounds (designWidth - 12 - 33, 6, 33, 33);
+    bypassButton.setBounds (settingsButton.getX() - 4 - 33, 6, 33, 33);
+    outputFader.setBounds (bypassButton.getX() - 16 - Ui::OutputFader::preferredWidth, 10,
+                           Ui::OutputFader::preferredWidth, 24);
+    exportButton.setBounds (outputFader.getX() - 24 - 104, 9, 104, 27);
+
+    page = juce::Rectangle<int> (0, 0, designWidth, designHeight).withTrimmedTop (toolbarHeight).reduced (pageInset);
+
+    layOutContent (page.reduced (Ui::Space::outer));
+}
+
 void PluginEditor::resized()
 {
     // Remembered so reopening the editor lands where you left it.
@@ -613,17 +633,11 @@ void PluginEditor::resized()
         state.setProperty ("uiHeight", getHeight(), nullptr);
     }
 
-    // The toolbar, right to left from the edge: settings, bypass, the trim, and EXPORT IR --
-    // AURA's and PHONICS's places and sizes.
-    settingsButton.setBounds (getWidth() - 12 - 33, 6, 33, 33);
-    bypassButton.setBounds (settingsButton.getX() - 4 - 33, 6, 33, 33);
-    outputFader.setBounds (bypassButton.getX() - 16 - Ui::OutputFader::preferredWidth, 10,
-                           Ui::OutputFader::preferredWidth, 24);
-    exportButton.setBounds (outputFader.getX() - 24 - 104, 9, 104, 27);
+    const auto scale = juce::jmin ((float) getWidth() / (float) designWidth, (float) getHeight() / (float) designHeight);
+    const auto offsetX = ((float) getWidth() - (float) designWidth * scale) * 0.5f;
+    const auto offsetY = ((float) getHeight() - (float) designHeight * scale) * 0.5f;
 
-    page = getLocalBounds().withTrimmedTop (toolbarHeight).reduced (pageInset);
-
-    layOutContent (page.reduced (Ui::Space::outer));
+    canvas.setTransform (juce::AffineTransform::scale (scale).translated (offsetX, offsetY));
 }
 
 //==============================================================================
@@ -665,6 +679,7 @@ void PluginEditor::applyColours()
         if (art != nullptr)
             Assets::tint (*art, Theme::phInk());
 
+    canvas.repaint();
     repaint();
 }
 
@@ -683,5 +698,6 @@ void PluginEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     // overriding lookAndFeelChanged().
     sendLookAndFeelChange();
 
+    canvas.repaint();
     repaint();
 }
