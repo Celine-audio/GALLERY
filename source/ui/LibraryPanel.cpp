@@ -1,18 +1,20 @@
 #include "LibraryPanel.h"
 
-#include <CelineUI/Fonts.h>
-#include "PluginLookAndFeel.h"
+#include "Lean.h"
 #include <CelineUI/Theme.h>
 
 using namespace Celine;
 
 namespace
 {
-    constexpr int gap = 8;
-    // Sized against the header rather than shrunk with it: the band came down from
-    // 42 and back, and icons scaled with it were a third of the row's height.
-    constexpr int iconSize = 28;
-    constexpr int rowHeight = 24;
+    constexpr int gap = Ui::Space::cell;
+    constexpr int rowHeight = 22;
+
+    /** The heading row: the title and the folder button, over a gutter. */
+    constexpr int titleHeight = Ui::Space::sectionHeader;
+
+    /** Choosing a folder: a word, as every action on the page is. */
+    constexpr int browseWidth = 74;
 
     /** One step in from the folder above. Wide enough that the chevrons line up as a
         column somebody can run down, narrow enough that four levels still leave room
@@ -53,35 +55,14 @@ namespace
                 .translated (box.getCentre()));
 
         g.setColour (colour);
-        g.strokePath (chevron, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
-                                                     juce::PathStrokeType::rounded));
+        g.strokePath (chevron, juce::PathStrokeType (1.35f));
     }
 }
 
 //==============================================================================
 LibraryPanel::LibraryPanel()
 {
-    title.setText ("LIBRARY", juce::dontSendNotification);
-
-    // The display face at the size a tab sets it, letter for letter -- this header sits
-    // beside the graph's tabs on one line across the window, and a title in the body
-    // face beside two in the display one reads as a different program.
-    //
-    // Marked, or it does not survive: getLabelFont is a net under every label in the
-    // window and puts the body face on all of them, which is what keeps JUCE's own
-    // labels off the platform sans. A face chosen on purpose has to say so.
-    title.getProperties().set (keepFontProperty, true);
-    title.setFont (Fonts::logo (juce::jmin (24.0f, (float) headerHeight * 0.36f)));
-    title.setJustificationType (juce::Justification::centredLeft);
-    title.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (title);
-
-    search.setFont (Fonts::light (11.5f));
-
-    // No rule around it, like every other field in the window: it is told from the band
-    // it sits in by being a darker fill, which is how the rest of them do it.
-    search.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-    search.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+    search.setFont (Ui::medium (8.5f));
 
     search.setJustification (juce::Justification::centredLeft);
 
@@ -90,16 +71,13 @@ LibraryPanel::LibraryPanel()
     // laid out inside the indented box rather than the field. Padding is the left
     // indent's job here, so the vertical one is nothing.
     search.setBorder (juce::BorderSize<int> (0));
-    search.setIndents (28, 0); // room for the magnifier, drawn over the field
+    search.setIndents (26, 0); // room for the magnifier, drawn over the field
     search.onTextChange = [this] { applyFilter(); };
     addAndMakeVisible (search);
 
-    save.setTooltip ("Export the blend as a stereo response.");
-    save.setEnabled (false);
-    save.onClick = [this] { if (onExport != nullptr) onExport(); };
-    addAndMakeVisible (save);
-
     browse.setTooltip ("Choose a folder of cabinet responses.");
+    browse.setWantsKeyboardFocus (false);
+    browse.setMouseClickGrabsKeyboardFocus (false);
     browse.onClick = [this] { chooseFolder(); };
     addAndMakeVisible (browse);
 
@@ -116,18 +94,10 @@ LibraryPanel::~LibraryPanel() = default;
 
 void LibraryPanel::applyColours()
 {
-    // These two carry the panel's accent rather than the toolbar's grey -- they sit in
-    // a panel of their own that wears it. Set here rather than at construction: an icon
-    // colour handed over once is a snapshot like any other, and these were the last two
-    // in the window that a theme change could not reach.
-    // No override: both take headerText(), the white every other mark in the chrome
-    // wears. They were the accent, which made two ordinary actions the loudest thing
-    // in a panel whose job is to list files.
-
-    title.setColour (juce::Label::textColourId, Theme::text());
-
-    search.setColour (juce::TextEditor::backgroundColourId, Theme::field());
-    search.setColour (juce::TextEditor::textColourId, Theme::text());
+    // The search is a field like every other on the page: the control grey, the ink, and
+    // the accent behind what is selected in it. The rule round it is the look and feel's.
+    search.setColour (juce::TextEditor::backgroundColourId, Theme::phControl());
+    search.setColour (juce::TextEditor::textColourId, Theme::phInk());
     search.setColour (juce::TextEditor::highlightColourId, Theme::accent().withAlpha (0.4f));
 
     // The placeholder's ink is set with its text, so it is put back rather than the
@@ -135,7 +105,7 @@ void LibraryPanel::applyColours()
     search.setTextToShowWhenEmpty (folder.isDirectory()
                                        ? "Search in " + folder.getFileName() + "..."
                                        : "Choose a folder...",
-                                   Theme::comment());
+                                   Theme::phLabel());
 }
 
 //==============================================================================
@@ -143,13 +113,6 @@ void LibraryPanel::setFolder (const juce::File& newFolder)
 {
     folder = newFolder;
     rescan();
-}
-
-void LibraryPanel::setCanExport (bool canExport)
-{
-    save.setEnabled (canExport);
-    save.setTooltip (canExport ? "Export the blend as a stereo response."
-                               : "Load a cabinet before exporting the blend.");
 }
 
 void LibraryPanel::rescan()
@@ -161,7 +124,7 @@ void LibraryPanel::rescan()
 
     search.setTextToShowWhenEmpty (folder.isDirectory() ? "Search in " + folder.getFileName() + "..."
                                                         : "Choose a folder...",
-                                   Theme::comment());
+                                   Theme::phLabel());
     search.setTooltip (folder.isDirectory() ? folder.getFullPathName() : juce::String());
 
     applyFilter();
@@ -360,12 +323,12 @@ void LibraryPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int 
 
     const auto& entry = shown.getReference (row);
 
-    auto bounds = juce::Rectangle<int> (0, 0, width, height).toFloat().reduced (2.0f, 1.0f);
+    auto bounds = juce::Rectangle<int> (0, 0, width, height).toFloat().reduced (0.0f, 1.0f);
 
     if (selected && ! entry.isFolder)
     {
-        g.setColour (Theme::accent().withAlpha (0.75f));
-        g.fillRoundedRectangle (bounds, Theme::cornerRadius - 2.0f);
+        g.setColour (Theme::accent());
+        g.fillRect (bounds);
     }
 
     bounds.removeFromLeft ((float) (entry.depth * indentWidth));
@@ -373,15 +336,13 @@ void LibraryPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int 
     const auto chevron = bounds.removeFromLeft ((float) chevronWidth);
 
     if (entry.isFolder)
-        drawChevron (g, chevron, entry.open, Theme::comment());
+        drawChevron (g, chevron, entry.open, Theme::phLabel());
 
     // A folder is somewhere to go rather than something to load, so it is drawn as the
     // brighter of the two: the names under it are what the eye should be running down.
-    g.setColour (entry.isFolder ? Theme::text()
-               : selected       ? Theme::text()
-                                : Theme::textDim());
+    g.setColour (entry.isFolder || selected ? Theme::phInk() : Theme::phDim());
 
-    g.setFont (Fonts::light (11.5f));
+    g.setFont (Ui::medium (8.5f));
 
     // Without the extension. Every one of them is an audio file -- that is what the
     // list is -- so four characters of ".wav" on every row is four characters of the
@@ -448,25 +409,15 @@ void LibraryPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
 //==============================================================================
 void LibraryPanel::paint (juce::Graphics& g)
 {
-    const auto full = getLocalBounds().toFloat();
+    // The section's title, in the face every section title on the page is set in.
+    Ui::textOnCaps (g, "LIBRARY", getLocalBounds().removeFromTop (titleHeight).toFloat(),
+                    Ui::spaced (Ui::heavy (11.0f), 2.0f), Theme::phInk());
 
-    // The header, in the same band the graph's tabs sit in and rounded at the top the
-    // way they are, so the two read as one row across the window.
-    juce::Path header;
-    header.addRoundedRectangle (full.getX(), full.getY(),
-                                full.getWidth(), (float) headerHeight,
-                                Theme::cornerRadius, Theme::cornerRadius,
-                                true, true, false, false);
+    // The list sits in a well, as the graph does.
+    const auto area = list.getBounds().toFloat();
 
-    g.setColour (Theme::tabInactive());
-    g.fillPath (header);
-
-    auto area = full.withTrimmedTop ((float) headerHeight);
-
-    // The body, rounded at the bottom to match the graph beside it.
-    g.setColour (Theme::background());
-    g.fillRoundedRectangle (area, Theme::cornerRadius);
-    g.fillRect (area.withHeight (Theme::cornerRadius));
+    g.setColour (Theme::phWell());
+    g.fillRect (area);
 
     if (! shown.isEmpty())
         return;
@@ -475,10 +426,10 @@ void LibraryPanel::paint (juce::Graphics& g)
     // empty box: one says there is nothing here, the other says nothing at all.
     const auto empty = area.reduced (16.0f, 24.0f);
 
-    g.setColour (Theme::comment());
-    g.setFont (Fonts::light (11.5f));
+    g.setColour (Theme::phLabel());
+    g.setFont (Ui::medium (8.0f));
     g.drawFittedText (! folder.isDirectory() ? "Choose a folder to list cabinets,\n"
-                                               "then drag one onto a strip"
+                                               "then drag one onto the table"
                       : entries.isEmpty()     ? "No responses in this folder"
                                               : "Nothing matches that",
                       empty.toNearestInt(), juce::Justification::centredTop, 3);
@@ -489,44 +440,25 @@ void LibraryPanel::paintOverChildren (juce::Graphics& g)
     // A magnifying glass at the start of the field, which is what says it searches. Drawn
     // over it rather than in it: a TextEditor paints its whole ground.
     const auto field = search.getBounds().toFloat();
-    const auto lens = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ field.getX() + 13.0f, field.getCentreY() - 1.0f });
+    const auto lens = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ field.getX() + 12.0f, field.getCentreY() - 1.0f });
 
-    g.setColour (Theme::comment());
-    g.drawEllipse (lens, 1.5f);
-    g.drawLine (lens.getRight() - 1.5f, lens.getBottom() - 1.5f, lens.getRight() + 2.5f, lens.getBottom() + 2.5f, 1.6f);
+    g.setColour (Theme::phLabel());
+    g.drawEllipse (lens, 1.35f);
+    g.drawLine (lens.getRight() - 1.5f, lens.getBottom() - 1.5f, lens.getRight() + 2.5f, lens.getBottom() + 2.5f, 1.35f);
 }
 
 void LibraryPanel::resized()
 {
     auto area = getLocalBounds();
 
-    auto header = area.removeFromTop (headerHeight).reduced (gap + 2, 0);
+    // The title on the left of its row and the folder button on the right of it, standing
+    // on the same line as the graph's views beside it.
+    auto heading = area.removeFromTop (titleHeight);
+    browse.setBounds (heading.removeFromRight (browseWidth).withSizeKeepingCentre (browseWidth, Ui::Space::row));
+    area.removeFromTop (Ui::Space::gutter);
 
-    // Export on the right, choosing a folder beside it. The two read in the order they
-    // are used: point the panel at a folder, then take something out of it.
-    auto buttons = header.withSizeKeepingCentre (header.getWidth(), iconSize);
+    search.setBounds (area.removeFromTop (Ui::Space::row));
+    area.removeFromTop (gap);
 
-    save.setBounds (buttons.removeFromRight (iconSize));
-    buttons.removeFromRight (gap - 3);
-    browse.setBounds (buttons.removeFromRight (iconSize));
-
-    header.removeFromRight (iconSize * 2 + gap + 2);
-
-    // The name takes exactly what it needs and the folder takes the rest, right-aligned
-    // against the buttons -- so a long folder name grows towards the middle of the row
-    // rather than pushing the name off the left of it.
-    //
-    // Measured rather than guessed. The display face is a good deal wider than the body
-    // one at the same height, so a column picked to fit the word in one of them cuts it
-    // off in the other -- which is what "LIBRA..." was.
-    const auto needed = juce::GlyphArrangement::getStringWidthInt (title.getFont(),
-                                                                   title.getText()) + 6;
-
-    title.setBounds (header.removeFromLeft (juce::jmin (needed, header.getWidth() / 2)));
-    header.removeFromLeft (gap);
-    search.setBounds (header.withSizeKeepingCentre (header.getWidth(), iconSize));
-
-    // The same air on every side. The rows carry their own inset, so anything uneven
-    // here shows up as the list sitting off-centre in its own panel.
-    list.setBounds (area.reduced (gap));
+    list.setBounds (area);
 }

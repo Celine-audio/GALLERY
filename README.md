@@ -1,23 +1,84 @@
-<img alt="GALLERY logo" src="/assets/gallery.svg" title="GALLERY Logo" width="250"/>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/icons/logo.svg">
+    <img alt="Céline" src="docs/readme/logo-light.svg" width="200">
+  </picture>
+  <br><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gallery.svg">
+    <img alt="GALLERY" src="docs/readme/gallery-light.svg" width="300">
+  </picture>
+</p>
 
-GALLERY is an impulse response loader with great control over the blending and panning of the various IRs. It supports up to 4 stereo IRs.
+<p align="center">
+  <b>Four-cabinet impulse response loader.</b><br>
+  Load up to four cabinets, blend them on one pad, and compare them side by side.
+</p>
 
-<img alt="GALLERY Interface" src="/docs/screenshots/interface.png" title="GALLERY Interface" width="1000"/>
+<p align="center">
+  <a href="https://github.com/Celine-audio/GALLERY/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Celine-audio/GALLERY?color=7647c0&label=release"></a>
+  <img alt="VST3, AU, CLAP, LV2" src="https://img.shields.io/badge/VST3%20·%20AU%20·%20CLAP%20·%20LV2-37364a">
+  <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20·%20Windows%20·%20Linux-37364a">
+  <a href="COPYING"><img alt="AGPLv3" src="https://img.shields.io/badge/licence-AGPLv3-37364a"></a>
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/Celine-audio/GALLERY/releases/latest"><b>Download</b></a> ·
+  <a href="https://celine-audio.github.io/CelineWebsite/">Website</a>
+</p>
 
-## Formats
+<p align="center">
+  <img alt="GALLERY blending four cabinets on the XY pad, adjusting cuts, and aligning impulse responses in the waveform view." src="docs/screenshots/interface.gif" width="900">
+</p>
 
-Built as **VST3®**, **AU** (macOS), **LV2** and **CLAP**, on Windows, macOS and Linux,
-plus **AAX** on Windows and macOS. Minimum macOS requirements is 11, Big Sur.
+## How it works
 
-The AAX build is still waiting for approval from AVID, so it will not work in consumer versions as of now.
-Nothing is code-signed, so Gatekeeper and SmartScreen will warn on first run.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/readme/load.svg" width="40" alt=""><br>
+      <b>1 · Load</b><br>
+      <sub>Drag up to four captures from the library, or drop files from your desktop.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/readme/blend.svg" width="40" alt=""><br>
+      <b>2 · Blend</b><br>
+      <sub>Align, blend, and pan up to four cabinets on one XY pad, always summing to unity.</sub>
+    </td>
+  </tr>
+</table>
 
-To remove the quarantine attribute from a file or app on macOS, use the following command on all the files you wish to install.
-```bash
-xattr -d com.apple.quarantine <file_path>
-```
+## Features
+
+<table>
+  <tr><td width="48" align="center"><img src="docs/readme/library.svg" width="24" height="24" alt=""></td><td><b>Library</b></td><td>Point it at your capture folder once. It lists every subfolder, searches all of them, and remembers the folder between sessions.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/routing.svg" width="24" height="24" alt=""></td><td><b>Routing</b></td><td>Four cabinets in parallel, two parallel chains of two, or all four in series.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/eq.svg" width="24" height="24" alt=""></td><td><b>Cuts</b></td><td>Per-cabinet low and high cuts (6 to 24 dB/oct).</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/resolution.svg" width="24" height="24" alt=""></td><td><b>Resolution</b></td><td>Normal (2048 samples, 43 ms), High (8192 samples, 171 ms), or Ultra (54000 samples, 1.125 s) at 48 kHz, per cabinet.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/export.svg" width="24" height="24" alt=""></td><td><b>Export</b></td><td>Render the active blend with routing, cuts, pan, and alignment as a 24-bit WAV impulse response.</td></tr>
+  <tr><td width="48" align="center"><img src="docs/readme/passthrough.svg" width="24" height="24" alt=""></td><td><b>Safe when empty</b></td><td>Passes audio through untouched when no captures are loaded, so inserting it never mutes a track.</td></tr>
+</table>
+
+Every capture is level-matched so its loudest frequency sits at unity, letting you audition
+cabinets for tone rather than loudness. Stereo captures prompt you to pick a channel.
+
+## Install
+
+| | Formats |
+|---|---|
+| **macOS** 11+ | VST3 · AU · CLAP · LV2 |
+| **Windows** | VST3 · CLAP · LV2 |
+| **Linux** | VST3 · CLAP · LV2 |
+
+On macOS, open the `.dmg` and drag each format onto the corresponding folder. On Windows, run the
+`-Setup.exe` installer. The `.zip` files contain the individual files for installing by hand.
+
+> [!NOTE]
+> The builds are not code-signed, so Gatekeeper and SmartScreen will warn on first run.
+> On macOS, clear each file you install with:
+> ```bash
+> xattr -d com.apple.quarantine <file_path>
+> ```
 
 <p>
   <picture>
@@ -41,89 +102,52 @@ xattr -d com.apple.quarantine <file_path>
   </picture>
 </p>
 
----
+## Build
 
-## Built on
-
-[JUCE](https://juce.com) 9, with the build system derived from
-[Pamplejuce](https://github.com/sudara/pamplejuce). CLAP support comes from
-[clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
-
----
-
-## Building
-
-Needs **CMake 3.25** or newer and a **C++23** compiler.
-
-The submodules are not optional — JUCE, the shared CMake modules and the CLAP
-wrapper all live in them, and one has submodules of its own:
+Needs **CMake 3.25+** and a **C++23** compiler. The submodules are required (JUCE, the
+shared interface, the shared CMake modules and the CLAP wrapper):
 
 ```bash
 git clone --recursive https://github.com/Celine-audio/GALLERY.git
-```
-
-If you already cloned without `--recursive`:
-
-```bash
-git submodule update --init --recursive
-```
-
-Then:
-
-```bash
-cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release
-```
-
-```bash
+cmake -B Builds -DCMAKE_BUILD_TYPE=Release
 cmake --build Builds
-```
-
-On macOS, `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds a universal binary — keep
-the quotes, or the shell eats the semicolon and you get one architecture.
-
-To run the tests:
-
-```bash
 ctest --test-dir Builds --output-on-failure
 ```
 
----
+If you cloned without `--recursive`, run `git submodule update --init --recursive`.
+Add `-G Ninja` if available. On macOS, `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds a
+universal binary.
 
-## Disclaimer
+Built on [JUCE](https://juce.com) 9, with the build system derived from
+[Pamplejuce](https://github.com/sudara/pamplejuce) and CLAP from
+[clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
 
-This software is provided "as is", without warranty of any kind. No liability can be
-claimed for any harm or damage caused by its use.
+## Licence
 
----
+<img alt="Licensed under the GNU AGPL v3" src="docs/logos/AGPLv3.svg" height="48" align="right">
 
-## Licence and credits
+GALLERY is free software under the [GNU AGPL v3](COPYING), inherited from JUCE's free licence.
+The full notices are in [`LICENSE`](LICENSE) and [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES),
+and in the plugin under **Settings → About**.
 
-GALLERY being free open-source software using the [JUCE](https://juce.com)
-framework, and using its free licence, it inherits its AGPLv3 terms. GALLERY is then
-under the [GNU AGPL v3](COPYING) licence. The full notices are in
-[`LICENSE`](LICENSE) and [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES), and the same
-summary is available within the plugin under **Settings → About**.
+Using it costs nothing and obliges nothing. The audio you record and the blends you export
+are yours. You may fork and modify it, provided you do so under the AGPLv3.
 
-<p>
-  <img alt="Licensed under the GNU AGPL v3" src="docs/logos/AGPLv3.svg" height="62">
-</p>
+Provided as-is, without warranty of any kind. No liability can be claimed for any harm or
+damage caused by its use.
 
-### What that means in practice
+**AI disclosure.** GALLERY contains no AI. AI assistants were used alongside the authors
+during development. GALLERY remains the authors' work.
 
-Using GALLERY costs nothing and obliges nothing. The licence governs the distribution
-*of the software*, not what you make with it. You may fork and modify it, provided you
-do so under the AGPLv3 licence and pass the source on.
+<details>
+<summary><b>Credits</b></summary>
 
-### Credits
-
-- Build system derived from [Pamplejuce](https://github.com/sudara/pamplejuce),
-  © 2022 Sudara Williams, MIT
-- Icons from [Font Awesome Free](https://fontawesome.com), © Fonticons, Inc., used
-  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Build system derived from [Pamplejuce](https://github.com/sudara/pamplejuce), © 2022 Sudara Williams, MIT
+- Icons from [Font Awesome Free](https://fontawesome.com), © Fonticons, Inc., under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Typeface [Inter](https://github.com/rsms/inter), © 2016 The Inter Project Authors, under the SIL OFL 1.1
 - Typefaces [Jura](https://github.com/ossobuffo/jura),
   [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) and
-  [Nico Moji](https://fonts.google.com/specimen/Nico+Moji), all under the SIL OFL 1.1
+  [Nico Moji](https://fonts.google.com/specimen/Nico+Moji), under the SIL OFL 1.1
 - VST® is a registered trademark of Steinberg Media Technologies GmbH
 
-### AI disclosure
-GALLERY contains no AI whatsoever. However, AI assistants were used alongside the authors during development; GALLERY remains the authors' work.
+</details>

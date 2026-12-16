@@ -1,6 +1,7 @@
 #include "Settings.h"
 
 #include "ProductInfo.h"
+#include <CelineUI/UpdateCheck.h>
 
 namespace Celine
 {
@@ -54,5 +55,18 @@ namespace Celine
     void Settings::useFile (const juce::File& file)
     {
         location() = file;
+
+        // The update check keeps its answers in the same file.
+        UpdateCheck::Preferences::useFileForTesting (file);
+    }
+
+    juce::File Settings::file()
+    {
+        return location();
+    }
+
+    juce::PropertiesFile::Options Settings::options()
+    {
+        return settingsOptions();
     }
 } // namespace Celine

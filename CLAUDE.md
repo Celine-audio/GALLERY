@@ -8,26 +8,33 @@ Guidance for Claude Code working in this repository.
 Audio's house plugin template (derived from [Pamplejuce](https://github.com/sudara/pamplejuce)),
 carrying the house look, About window, licensing and CI.
 
-Four cabinets convolve the input in parallel and are summed. Each slot has a file, a
+Four cabinets convolve the input — in parallel, in two chains (1→2 beside 3→4), or
+all in series — and are blended. Each slot has a file, a
 solo/mute/polarity trio, an alignment delay, pan, and a low/high cut whose slope is
 selectable. Their relative levels are not per-slot controls at all — one
 XY pad blends the four, a cabinet at each corner. Above the strips, one graph draws all four at
 once — as frequency responses or as waveforms — each in its own colour, which is what
 makes the four comparable and what makes alignment possible at all.
 
-The layout came from a Figma export, which is no longer in the tree. Render the window
-and look at it — see "Verifying UI work", which is the only check there is now.
+The window is drawn in **LEAN**, the look it shares with AURA and PHONICS (CelineUI/Lean).
+Render the window and look at it — see "Verifying UI work", which is the only check there is now.
 
-SPACE and AURA are two sibling plugins on the same kit. Their source is not vendored
+AURA and PHONICS are the two sibling plugins in the same look. Their source is not vendored
 here either, so where the code cites one it is stating a house decision, not pointing at
 something to go and read.
 
-**Where the Figma and the house disagree, the house wins.** The toolbar is the kit's
-45px band rather than the mockup's 84, the front tab is the accent at a fifth strength
-rather than the mockup's brown, the horizontal sliders are AURA's dimensions, and the
-output trim sits in AURA's column on the right. These plugins are used one after the
-other on the same signal; a control that is the same control should not be in a
-different place, or a different size, in each.
+**Where GALLERY and its siblings would differ, the siblings win.** The toolbar is LEAN's
+masthead with AURA's and PHONICS's controls in their places -- EXPORT IR, the output trim,
+bypass and settings, right to left from the edge; the page is PHONICS's, ten pixels in
+under the toolbar with a rule between its halves; a section is titled in heavy spaced
+capitals, a mode switch is a breadcrumb at the end of its title row, a value is a field you
+drag, and the cabinets are a table under the graph, a row each, as PHONICS lists its
+microphones -- the slot's colour as a bar at the head of its row, and a chain drawn as
+those bars running into each other. A slot with nothing in it has no row: the empty ones are one dashed
+outline under the loaded rows (`ui/CabinetDropZone`), which a file is dropped on or clicked to
+load into the first empty slot, and which says so when nothing at all is loaded. These
+plugins are used one after the other on the same signal; a control that is the same control
+should not be in a different place, or a different size, or a different shape, in each.
 
 **With nothing loaded the plugin passes audio through untouched.** It replaces the
 signal with what comes out of the cabinets, so an empty set of them is arithmetically
@@ -63,9 +70,11 @@ runs tests and benchmarks together.
 |---|---|
 | One slot's audio | `source/dsp/IrSlot` — owns the file, the convolver, the cuts and the gains |
 | Summing the four | `PluginProcessor::processBlock` |
+| How they are wired | `Parameters::Routing`, and `Parameters::mixFor` for what every slot does under it |
 | Parameters | `source/Parameters.h` (ID) and `source/Parameters.cpp` (declaration) — **both**, they are separate lists |
 | A strip's controls | `source/ui/IrStripControl` |
 | The blend between cabinets | `source/ui/BlendPad` and `Parameters::blendWeights` |
+| Choosing the routing | `source/ui/RoutingSelector`, the pad's header |
 | The graph | `source/ui/AnalyserGraph` and the two displays under it |
 | What the graph draws | `source/ui/AnalyserFeed` — not the editor, which is layout and wiring |
 | This plugin's own colours | `source/PluginThemeRoles.h` (the roles) and `source/PluginTheme.h` (the accessors) |
@@ -86,8 +95,9 @@ runs tests and benchmarks together.
   history if it is ever wanted back.
 - `source/ui/` — GALLERY's own interface, and `PluginLookAndFeel`, the seam the house kit
   is extended through (the kit itself is in `modules/CelineUI`; see "The house kit"):
-  `IrStripControl`, `BlendPad`, `AnalyserGraph`, `MultiSpectrumDisplay`,
-  `MultiWaveformDisplay`, `CutRangeSlider`, `TabHeader`, `LetterToggleButton`,
+  `IrStripControl`, `BlendPad`, `RoutingSelector`, `AnalyserGraph`, `MultiSpectrumDisplay`,
+  `MultiWaveformDisplay`, `CutRangeSlider`, `RoutingSelector`, `CabinetDropZone`, `Lean.h` (LEAN brought into
+  `Ui`),
   `LibraryPanel`, `PlotGeometry`, and `AnalyserFeed` — which is not a component at all
   but everything the graph draws, gathered and handed to it
 - `tests/` — Catch2. `tests/dsp/` for the engine, `tests/processor/` for the plugin as
@@ -158,6 +168,9 @@ that has been pushed back, or that cabinet steps in at whatever the fade had rea
 
 ## The blend pad
 
+What follows is the pad in parallel. Under the other routings it blends chains rather
+than cabinets — see "Routing".
+
 There is no per-cabinet gain. `BlendPad` replaced four gain knobs, and the reason is
 what those knobs were being used for: nobody sets a cabinet's level in isolation, they
 set it against the other three. Four numbers that have to stay summing to one is not
@@ -174,7 +187,7 @@ out of the blend altogether is what the mute button is for, and a pad that also 
 would be two controls doing one job with no way to tell from the pad which had been
 used.
 
-Two cases in `measureBlend` that look like edge-case noise and are not:
+Two cases in `Parameters::mixFor` that look like edge-case noise and are not:
 
 - **Solo hands the whole output to what is soloed**, however far the pad is from it,
   renormalised over the soloed set. Solo is an instruction to listen to something, so
@@ -182,6 +195,70 @@ Two cases in `measureBlend` that look like edge-case noise and are not:
 - **Muting every cabinet is silence**, not the dry signal. Four muted cabinets are
   still four cabinets, and turning anything up would substitute a sound nobody asked
   for.
+
+## Routing
+
+`Parameters::Routing` is three choices: **Parallel** (what GALLERY always was, and the
+default, so old sessions open unchanged), **Two chains** (1 into 2 beside 3 into 4) and
+**Series** (1 into 2 into 3 into 4). Each slot either hands its output to the blend or
+to the next slot; a run joined that way is a *chain*, and the pad blends chains. A chain
+is defined by `feedsNext` and `chainEnd`, and nothing else in the plugin assumes which
+routings exist — adding one is a case in `feedsNext`, a name, and a picture.
+
+**`Parameters::mixFor` is the one place the rules live**, and the audio thread, the mix
+curve and the pad's drawing all ask it. What it decides:
+
+- **A chain's share is the pad's weights of its cabinets added together**, renormalised
+  over the chains being heard. With two chains that is a row of the pad — which is why
+  the pairs are 1+2 and 3+4, the pad's rows — so the pad's height blends them and its
+  width does nothing, and the dot runs along the vertical centre line, up and down
+  only. The colours stay in their corners whatever the routing. In series there is one chain at a share of one, and the dot sits in the middle
+  and does not move. Either way the stored position is left alone, so a parallel blend
+  is waiting when parallel comes back. No arrows or captions on the pad: the routing
+  buttons and the connectors between the strips say what the wiring is, and the pad
+  says what it can do by where the dot is allowed to go.
+- **A cabinet taken out of a chain is see-through, not silent** (`Mix::engaged`). Muting
+  the second of four cannot mean silencing all four. Muted, empty, or not soloed while
+  something else is: the signal passes it untouched. Solo therefore still means "let me
+  hear this one" — soloing one cabinet of a chain is that cabinet alone.
+- **A chain with nothing audible in it keeps every slot engaged**, at a share of zero.
+  That looks backwards and is not: an unheard chain of one in parallel left see-through
+  would fade in on a crossfade from the dry signal underneath a fade from silence, and
+  the dry signal would be briefly audible on every unmute.
+
+In `IrSlot` that is a separate `engage` ramp beside the gain. The input passes through
+at one minus it, and it cannot share the gain's ramp: the gain carries polarity as its
+sign, and a flip walking through zero would let the dry signal up through the middle of
+it. The entrance hold holds both.
+
+**A change of routing is a fade out, a forgetting, and a fade in**
+(`PluginProcessor::followRouting`). Faded out and rewired is not enough: every cabinet
+still holds the input it heard under the old wiring, and plays it back through the new
+one — measured at seven to twenty-eight times the baseline, arriving a few milliseconds
+into the fade back in, because it comes out through each chain's delays. So once the
+output is at nothing, all four slots forget their histories (`IrSlot::forgetHistory`) —
+a pass over history sized for ULTRA, measured at 15 µs a slot, which is what lets all
+four happen in one block. Then the *input* is faded back in rather than the output: with every history empty the
+new wiring is only filters fed a signal that starts smoothly, and nothing downstream of
+that can step. `tests/processor/RoutingTests.cpp` holds the click test, which fails
+without the forgetting.
+
+The mix curve **multiplies a chain and adds the chains** (`MixSpectrum::compute`). A
+cabinet fed into another is the two filters multiplied — the second's notches on top of
+the first's — so a chain is a product of transforms, each cabinet placed at its delay
+first, where a chain of one is still added as a waveform as it always was. The
+transform is sized for one cabinet at ULTRA, so three or four ULTRA cabinets in series
+wrap their far tail onto the start; it is sixty decibels down by then, and sizing for it
+would quadruple the transform for a setting that is a reverb.
+
+Two numbers follow from series. **The tail length is four ULTRA responses end to end**,
+stated for the worst routing rather than the one in use, because a tail that moved would
+have to be announced. And **an export runs for the longest chain's responses added
+together** (`longestResolutionSeconds`), since each cabinet convolves the whole tail of
+the one before it.
+
+The waveform view is untouched by routing: it is there to align cabinets against each
+other, and each trace is still one cabinet placed at its own delay.
 
 ## Response length
 
@@ -265,7 +342,7 @@ brings the complaint back.
   being near-silent drags the average down and the compensating gain up. Nobody hears
   the average. That twelve decibels is measured, not guessed.
 - **The four shares always sum to one** (`Parameters::blendWeights`, renormalised by
-  `PluginProcessor::measureBlend`). Four microphones on one speaker are largely
+  `Parameters::mixFor`). Four microphones on one speaker are largely
   correlated, so they add nearly arithmetically rather than as power — hence shares
   summing to one, not to its root. Four quarters and one whole come out at the same
   loudness; four halves would be six decibels up in the middle of the pad and nowhere
@@ -310,7 +387,7 @@ The shape of it, in four files:
   function-local static: a palette at namespace scope could be read by a look and feel
   constructed before it.
 - **`CelineUI/Theme.h`** — the accessors, each a lookup, each documented with what it is *for*.
-- **`CelineUI/ThemePanel.h/.cpp`** — the editor. Live: a colour changed there reaches the
+- **`CelineUI/Lean/Windows.h/.cpp`** (`ThemePage`) — the editor. Live: a colour changed there reaches the
   window behind it on the next repaint, so there is no Apply to forget.
 
 **Renaming a role breaks every theme anybody has saved**, because the identifier is the
@@ -346,13 +423,16 @@ does both in its `changeListenerCallback`.
 
 ## The house kit
 
-The shared interface — the theming engine and its editor, `LookAndFeelBase`, `Fonts`,
-`EmbeddedAssets`, `IconButton`, `AboutPanel`, `ParameterControl` — is not in this
-repository. It is **CelineUI** (github.com/Celine-audio/CelineUI), a submodule at
-`modules/CelineUI` shared by AURA, GALLERY and Céline, and it is included by repository:
-`#include <CelineUI/Theme.h>`. Its README lists what each plugin has to provide —
+The shared interface — the theming engine, `LookAndFeelBase`, `Fonts`, `EmbeddedAssets`, and
+this plugin's look, **LEAN** (`CelineUI/Lean`, namespace `Celine::Lean`, brought into `Ui`
+by `source/ui/Lean.h`, linked as `CelineUILean`: `Toggle`, `ParameterBox`, `Crumbs`,
+`OutputFader`, `PaintedButton`, the windows, `LeanLookAndFeel`, the `ph*` greys) — is not in this repository. It is **CelineUI**
+(github.com/Celine-audio/CelineUI), a submodule at `modules/CelineUI` shared by Céline, GALLERY,
+AURA and PHONICS (Céline wears the other look, VITALO), and it is included by repository:
+`#include <CelineUI/Theme.h>`, `#include <CelineUI/Lean/Controls.h>`. Its README lists what each plugin has to provide —
 `source/ProductInfo.h`, `source/PluginThemeRoles.h`, `source/PluginTheme.h`,
-`source/ui/PluginLookAndFeel.h`, and the fonts and marks in `assets/` — and the rules
+`source/ui/PluginLookAndFeel.h`, `source/PluginHouseOverrides.h` (LEAN's square corners and
+Inter), and the fonts and marks in `assets/` (Inter among them) — and the rules
 the kit relies on.
 
 - **Don't edit the kit inside `modules/CelineUI`.** A submodule checks out a commit,
@@ -391,8 +471,8 @@ force. Two consequences, both of which are silent when broken:
 
 **A slot's colour is its name.** `Theme::irSlot(index)` gives teal, red, purple, gold
 for slots 0 to 3, and anything drawn for a slot wears it: its traces on both graphs,
-its knob rings, its cut band, the rule along the top of its strip. The three state
-pills — `Theme::solo()`, `mute()`, `phase()` — deliberately do *not*: solo means the
+its cut band, the rule along the top of its strip, its dots in the routing pictures. The
+three state switches — `Theme::solo()`, `mute()`, `phase()` — deliberately do *not*: solo means the
 same thing on all four cabinets, and colouring it by slot would say the opposite.
 
 Note that `Theme::teal()` is a lavender despite its name, inherited from the kit. It is
@@ -513,7 +593,7 @@ detail somebody is reading the cabinet for. The live output trace *is* smoothed
 
 `LibraryPanel` is a browser, not a managed library: it holds no files, copies nothing,
 and lists whatever is in the folder it was pointed at, read fresh each time. A row is
-dragged onto a strip to load it, which is what it exists for — through the Load button,
+dragged onto a cabinet's row, or onto the empty outline under them, to load it, which is what it exists for — through the Load button,
 trying the next cabinet is a file dialog per slot, four times over, in the same folder
 each time.
 
@@ -552,6 +632,14 @@ sits in a mix and whether it is switched in, neither of which is a property of a
 cabinet. `tests/processor/ExportTests.cpp` checks the rendered file matches
 what the plugin gives an impulse, sample for sample.
 
+## Update checks
+
+The house's, in the kit's core (`CelineUI/UpdateCheck.h`, and `UpdatePrompts.h` for the two questions, which the editor holds as `updates` with `Ui::skin`, polls from its timer and puts in the settings menu). The same in every plugin. It asks GitHub's `releases/latest` whether a newer GALLERY is out, and it is **off until the user says yes**. The first time a window is on screen the user is asked once, and closing the question counts as a no. **Check for updates at launch** in the settings menu changes the answer later. The answer is kept in the per-machine settings file (`Celine::Settings::file()`), and `Settings::useFile` points the check there too, so the tests' redirect covers it. **At most one request per process**: a background thread with a 5 s timeout, never retried. On Linux it goes through curl (`NEEDS_CURL`), because JUCE's own Linux networking speaks only http. Only a strictly newer release is announced (`isNewer`), so a dev build ahead of the latest release never hears about it. The tests never touch the network: a test editor is never shown, so no check starts.
+
+## Installers
+
+CI builds a `.dmg` on macOS (dmgbuild, layout in `packaging/dmg/settings.py`) and a `-Setup.exe` on Windows (Inno Setup, `packaging/installer.iss`), beside the zips. The release publishes all three. The artwork is drawn by `swift packaging/make-artwork.swift`, run from the repository root, and the results are committed. Its `rows` must match `settings.py`. There is no standalone and no AAX in any of them. **AAX is built but shipped nowhere**: it needs Avid's PACE signature, and there is no licence for that. Never change the installer's `AppId`.
+
 ## Verifying UI work
 
 Render it rather than describing it. A throwaway test using
@@ -565,10 +653,13 @@ renders the window with four cabinets loaded and counts pixels of each slot's hu
 the graph, so a trace that stops being fed fails the build instead of leaving a graph
 that still looks like a graph.
 
-Measure the *plot*, not the graph's bounds, if you add to it. The tab bar behind the
-front tab is `chrome()`, a dark violet of the same hue as slot three — thirty thousand
-pixels of it — so a count that includes it reports a purple trace whatever the plugin
-is doing.
+Measure the *plot*, not the graph's bounds, if you add to it. The switches in the plot's
+corner light in the accent, a violet near slot three's hue, and the heading row above it is
+not a trace at all -- so a count that includes them reports a purple trace whatever the
+plugin is doing.
+
+`tests/EditorRenderTests.cpp` writes the whole window to `gallery-editor.png` in the temp
+folder; open it beside AURA's and PHONICS's own renders when changing the look.
 
 ## Adding dependencies
 

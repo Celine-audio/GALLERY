@@ -1,7 +1,7 @@
 #include "CutRangeSlider.h"
 
 #include "../Parameters.h"
-#include <CelineUI/Fonts.h>
+#include "Lean.h"
 #include "PlotGeometry.h"
 #include <CelineUI/Theme.h>
 
@@ -104,14 +104,10 @@ void CutRangeSlider::paint (juce::Graphics& g)
 {
     const auto track = trackArea();
     const auto groove = track.withSizeKeepingCentre (track.getWidth(), trackHeight);
-    const auto radius = trackHeight * 0.5f;
 
-    // Groove, outlined: a channel cut into the surface rather than a gap left in it,
-    // which is how every other slider in the house is drawn.
-    g.setColour (Theme::background());
-    g.fillRoundedRectangle (groove, radius);
-    g.setColour (Theme::line().withAlpha (0.25f));
-    g.drawRoundedRectangle (groove, radius, Theme::borderWidth);
+    // LEAN's track: a thin square line in the track grey, as the output trim's is.
+    g.setColour (Theme::phTrack());
+    g.fillRect (groove);
 
     // The span the cabinet is allowed to keep, in the slot's own colour.
     const auto lowX = juce::jlimit (groove.getX(), groove.getRight(), freqToX (lowHz));
@@ -120,40 +116,37 @@ void CutRangeSlider::paint (juce::Graphics& g)
     if (highX > lowX + 1.0f)
     {
         g.setColour (accent);
-        g.fillRoundedRectangle (groove.withLeft (lowX).withRight (highX), radius);
+        g.fillRect (groove.withLeft (lowX).withRight (highX));
     }
 
-    // The two corner frequencies, centred in the space kept for them at each end.
-    //
-    // Centred rather than pushed outwards, which is what they were. The bar reaches
-    // nearer the panel edge than the rows above it do, so a label justified to that
-    // edge sat almost against it -- half the margin every other thing on the strip
-    // keeps, and reading as though it had slipped off. Centring puts the air on both
-    // sides of the word instead of all of it on one.
-    g.setColour (Theme::textDim());
-    g.setFont (Fonts::light (10.5f));
+    // The two corner frequencies, centred in the space kept for them at each end, in the
+    // page's mono like every other value.
+    const auto font = Ui::mono (7.0f);
 
-    g.drawText (Parameters::frequencyText (lowHz),
-                getLocalBounds().withWidth ((int) labelWidth),
-                juce::Justification::centred, false);
+    // Without the unit, which the column's name carries: "20", "6.4K", "20K".
+    const auto reading = [] (float hz)
+    {
+        return Ui::upper (Parameters::frequencyText (hz).replace (" kHz", "k").replace (" Hz", ""));
+    };
 
-    g.drawText (Parameters::frequencyText (highHz),
-                getLocalBounds().withTrimmedLeft (getWidth() - (int) labelWidth),
-                juce::Justification::centred, false);
+    Ui::text (g, reading (lowHz),
+              getLocalBounds().withWidth ((int) labelWidth).toFloat(), font, Theme::phDim(),
+              juce::Justification::centred);
 
-    // The handles stay white, held or not.
-    //
-    // They used to take a wash of the accent on hover and more of it while dragged,
-    // which is how a button says it has been pressed -- and made a thumb halfway
-    // through a move look like a different control from the one that was grabbed. What
-    // says a handle is live is that it is moving with the pointer, and the cursor
-    // changed shape before it was picked up.
+    Ui::text (g, reading (highHz),
+              getLocalBounds().withTrimmedLeft (getWidth() - (int) labelWidth).toFloat(), font, Theme::phDim(),
+              juce::Justification::centred);
+
+    // The handles: upright bars in the ink, the one under the pointer or in the hand a
+    // step wider. A bar rather than a knob, so where it stands is a line you can read
+    // against the frequencies, as a band edge on AURA's graph is.
     for (const auto handle : { Handle::low, Handle::high })
     {
         const auto bounds = handleBounds (handle);
+        const auto live = dragging == handle || hovered == handle;
 
-        g.setColour (Theme::handle());
-        g.fillRoundedRectangle (bounds, bounds.getWidth() * 0.5f);
+        g.setColour (Theme::phInk());
+        g.fillRect (bounds.withSizeKeepingCentre (live ? 5.0f : 3.0f, bounds.getHeight()));
     }
 }
 

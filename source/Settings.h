@@ -27,5 +27,10 @@ namespace Celine
             to the real one would overwrite whatever the person running the tests had
             chosen for themselves. */
         void useFile (const juce::File&);
+
+        /** The file in use, and how it is opened. `useFile` also points the house's update
+            check (CelineUI/UpdateCheck.h), which keeps its answers here, at the same file. */
+        juce::File file();
+        juce::PropertiesFile::Options options();
     } // namespace Settings
 } // namespace Celine

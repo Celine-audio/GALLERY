@@ -1,6 +1,6 @@
 #include "MultiSpectrumDisplay.h"
 
-#include <CelineUI/Fonts.h>
+#include "Lean.h"
 #include "PlotGeometry.h"
 #include <CelineUI/Theme.h>
 
@@ -64,7 +64,11 @@ void MultiSpectrumDisplay::setOutputSpectrum (const std::vector<float>& decibels
 //==============================================================================
 void MultiSpectrumDisplay::paint (juce::Graphics& g)
 {
-    g.fillAll (Theme::consoleBackground());
+    // The page round the plot, where the scales are written, and the well the traces are
+    // drawn in, as AURA draws its graph.
+    g.fillAll (Theme::phPage());
+    g.setColour (Theme::phWell());
+    g.fillRect (plotArea());
 
     drawGrid (g);
     drawOutput (g);
@@ -114,7 +118,7 @@ void MultiSpectrumDisplay::drawGrid (juce::Graphics& g) const
     if (plot.getWidth() <= 0.0f || plot.getHeight() <= 0.0f)
         return;
 
-    g.setFont (Fonts::light (10.0f));
+    g.setFont (Ui::mono (7.0f));
 
     // Frequency, up the plot. Every decade step gets a line; only the ones an eye
     // navigates by get a number, or the axis becomes a wall of digits.
@@ -123,13 +127,13 @@ void MultiSpectrumDisplay::drawGrid (juce::Graphics& g) const
         const auto labelled = PlotGeometry::isLabelled (hz);
         const auto x = plot.freqToX (hz);
 
-        g.setColour (Theme::grid().withAlpha (labelled ? 0.5f : 0.22f));
+        g.setColour (labelled ? Theme::phRule() : Theme::phRule().withAlpha (0.45f));
         g.drawVerticalLine ((int) x, plot.getY(), plot.getBottom());
 
         if (! labelled)
             continue;
 
-        g.setColour (Theme::graphText());
+        g.setColour (Theme::phDim());
         g.drawText (PlotGeometry::label (hz),
                     juce::Rectangle<float> (x - 20.0f, plot.getBottom() + 4.0f, 40.0f, 14.0f).toNearestInt(),
                     juce::Justification::centred, false);
@@ -144,17 +148,17 @@ void MultiSpectrumDisplay::drawGrid (juce::Graphics& g) const
 
         const auto y = plot.dbToY (db);
 
-        g.setColour (Theme::grid().withAlpha (division == 0 ? 0.5f : 0.22f));
+        g.setColour (division == 0 ? Theme::phTrack() : Theme::phRule());
         g.drawHorizontalLine ((int) y, plot.getX(), plot.getRight());
 
-        g.setColour (Theme::graphText());
+        g.setColour (Theme::phDim());
         g.drawText (juce::String (juce::roundToInt (db)),
                     juce::Rectangle<float> (0.0f, y - 7.0f, PlotGeometry::axisLeft - 6.0f, 14.0f).toNearestInt(),
                     juce::Justification::centredRight, false);
     }
 
-    g.setColour (Theme::graphText());
-    g.drawText ("dBFS", juce::Rectangle<float> (2.0f, plot.getBottom() + 4.0f, PlotGeometry::axisLeft, 14.0f).toNearestInt(),
+    g.setColour (Theme::phDim());
+    g.drawText ("DBFS", juce::Rectangle<float> (2.0f, plot.getBottom() + 4.0f, PlotGeometry::axisLeft, 14.0f).toNearestInt(),
                 juce::Justification::centredLeft, false);
 }
 
